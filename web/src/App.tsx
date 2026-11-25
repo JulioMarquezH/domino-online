@@ -3,6 +3,7 @@ import { isAudioRunning, onAudioStateChange, unlockAudio } from './audio/context
 import { useClient } from './net/client';
 import { useRoute } from './net/router';
 import { useTournament } from './net/tournament';
+import { HallRoute } from './screens/HallRoute';
 import { Home } from './screens/Home';
 import { RoomRoute } from './screens/RoomRoute';
 import { TournamentCreate } from './screens/TournamentCreate';
@@ -31,6 +32,8 @@ export function App() {
       {route.name === 'room' && <RoomRoute roomId={route.roomId} />}
       {route.name === 'torneo-nuevo' && <TournamentCreate />}
       {route.name === 'torneo' && <TournamentRoute id={route.id} />}
+      {route.name === 'grupo' && <HallRoute id={route.id} />}
+      {route.name === 'jugador' && <HallRoute id={route.id} person={route.key} />}
       {(inRoom || inTournament) && !connected && (
         <div className="conn-banner" role="status">
           Reconectando…

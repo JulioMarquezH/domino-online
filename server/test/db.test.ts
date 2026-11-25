@@ -75,7 +75,10 @@ describe('migrations', () => {
   it('applies on a fresh database and records itself', () => {
     const { db } = memory();
     const rows = db.prepare('SELECT version, name FROM schema_migrations').all();
-    expect(rows).toEqual([{ version: 1, name: 'tournaments' }]);
+    expect(rows).toEqual([
+      { version: 1, name: 'tournaments' },
+      { version: 2, name: 'groups' },
+    ]);
     expect(db.prepare('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 });
   });
 
@@ -83,7 +86,7 @@ describe('migrations', () => {
     const { db } = memory();
     expect(migrate(db)).toEqual([]);
     expect(migrate(db)).toEqual([]);
-    expect(db.prepare('SELECT count(*) AS n FROM schema_migrations').get()).toEqual({ n: 1 });
+    expect(db.prepare('SELECT count(*) AS n FROM schema_migrations').get()).toEqual({ n: 2 });
   });
 
   it('applies later migrations on top of earlier data', () => {
@@ -239,7 +242,7 @@ describe('recording matches', () => {
     expect(t?.jornadas.map((j) => j.number)).toEqual([1, 2, 3, 4]);
     expect(t?.matches).toHaveLength(12);
     expect(store.summaries([ID, 'UNKNOWN12345'])).toEqual([
-      { id: ID, status: 'finished', played: 12 },
+      { id: ID, status: 'finished', played: 12, group: null },
     ]);
   });
 

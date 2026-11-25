@@ -8,8 +8,9 @@ import {
 import { useEffect, useState, type FormEvent } from 'react';
 import { unlockAudio } from '../audio/context';
 import { createRoom } from '../net/client';
-import { navigate, roomPath, tournamentPath } from '../net/router';
-import { storage, type KnownTournament } from '../net/storage';
+import { refreshKnownGroups } from '../net/groups';
+import { groupPath, navigate, roomPath, tournamentPath } from '../net/router';
+import { storage, type KnownGroup, type KnownTournament } from '../net/storage';
 import { refreshKnownTournaments } from '../net/tournament';
 import { TrophyIcon } from '../ui/icons';
 import { TileFace } from '../ui/Tile';
@@ -23,6 +24,8 @@ export function Home() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const cleanName = sanitizeName(name);
+  // One check of the remembered tournaments, shared by both lists below.
+  const [check] = useState(refreshKnownTournaments);
 
   const onCreate = async () => {
     unlockAudio();
@@ -144,21 +147,68 @@ export function Home() {
               <TrophyIcon size={20} /> Torneo
             </button>
           )}
-          <KnownTournaments />
+          <KnownGroups check={check} />
+          <KnownTournaments check={check} />
         </div>
       </main>
     </div>
   );
 }
 
+/** The halls of fame of the groups this device belongs to. */
+type TournamentCheck = ReturnType<typeof refreshKnownTournaments>;
+
+function KnownGroups({ check }: { check: TournamentCheck }) {
+  const [list, setList] = useState<KnownGroup[]>(() => storage.getKnownGroups());
+  const [sizes, setSizes] = useState<Record<string, number>>({});
+
+  useEffect(() => {
+    let alive = true;
+    // Tournaments first: they may reveal a group this device belongs to.
+    void check
+      .then(() => refreshKnownGroups())
+      .then((items) => {
+        if (!alive) return;
+        setList(storage.getKnownGroups());
+        setSizes(Object.fromEntries(items.map((g) => [g.id, g.people.length])));
+      });
+    return () => {
+      alive = false;
+    };
+  }, [check]);
+
+  if (list.length === 0) return null;
+  return (
+    <section className="known-groups" aria-label="Tus grupos">
+      {list.map((g) => (
+        <button
+          type="button"
+          key={g.id}
+          className="group-entry"
+          onClick={() => navigate(groupPath(g.id))}
+        >
+          <span className="cup">
+            <TrophyIcon size={22} />
+          </span>
+          <span>
+            <span className="eyebrow">Salón de la fama</span>
+            <strong>{g.name}</strong>
+            {sizes[g.id] ? <span className="muted small">{sizes[g.id]} jugadores</span> : null}
+          </span>
+        </button>
+      ))}
+    </section>
+  );
+}
+
 /** "Tus torneos": the IDs this device opened, checked against the server (dead ones vanish). */
-function KnownTournaments() {
+function KnownTournaments({ check }: { check: TournamentCheck }) {
   const [list, setList] = useState<KnownTournament[]>(() => storage.getKnownTournaments());
   const [progress, setProgress] = useState<Record<string, { status: string; played: number }>>({});
 
   useEffect(() => {
     let alive = true;
-    void refreshKnownTournaments().then((items) => {
+    void check.then((items) => {
       if (!alive) return;
       setList(storage.getKnownTournaments());
       setProgress(Object.fromEntries(items.map((i) => [i.id, i])));
@@ -166,7 +216,7 @@ function KnownTournaments() {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [check]);
 
   if (list.length === 0) return null;
   return (

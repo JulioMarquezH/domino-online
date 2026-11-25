@@ -9,7 +9,8 @@ import {
   isLetter,
   type Letter,
 } from '@domino/shared';
-import { cryptoRng } from './ids';
+import { cleanGroupName } from '@domino/shared';
+import { cryptoRng, newTournamentId } from './ids';
 import { openDatabase, type Db } from './db/database';
 import { StoreError, TournamentStore } from './db/store';
 
@@ -21,6 +22,10 @@ export const USAGE = `Administración del torneo (solo desde el servidor; todo q
                                                 anula un partido (la fila se conserva y el cupo
                                                 vuelve a quedar pendiente)
   rename-player <torneoId> <letra> "Nombre nuevo"
+  groups                                        grupos (salones de la fama) y sus torneos
+  group-create "Nombre" [torneoId ...]          crea un grupo y le mete esos torneos
+  group-assign <grupoId> <torneoId>             mete un torneo en un grupo (none = lo saca)
+  group-rename <grupoId> "Nombre nuevo"
   delete-tournament <torneoId>                  solo si nunca tuvo partidos
   audit [n]                                     últimas acciones de administrador
   backup <archivo.db>                           copia consistente (VACUUM INTO) + verificación
@@ -143,6 +148,48 @@ export function runAdmin(argv: string[], env: NodeJS.ProcessEnv, out: Out = cons
         out(`Jugador ${l} renombrado a "${name}".`);
         return 0;
       }
+      case 'groups': {
+        const rows = store.listGroups();
+        if (rows.length === 0) out('(sin grupos)');
+        for (const g of rows) {
+          out(`${g.id}  ${g.name}  ${g.tournaments} torneo(s)  creado ${g.createdAt}`);
+          for (const id of store.groupTournamentIds(g.id)) out(`    ${id}`);
+        }
+        return 0;
+      }
+      case 'group-create': {
+        const [rawName, ...ids] = need(rest, 1, 'group-create "Nombre" [torneoId ...]');
+        const name = cleanGroupName(rawName);
+        if (!name) throw new UsageError('El nombre del grupo debe tener entre 1 y 30 caracteres');
+        for (const id of ids)
+          if (!store.exists(id)) throw new UsageError(`No existe el torneo ${id}`);
+        let id = newTournamentId();
+        while (store.groupExists(id)) id = newTournamentId();
+        store.createGroup(id, name);
+        store.audit('create-group', null, { group: id, name });
+        for (const t of ids) store.setTournamentGroup(t, id);
+        out(`Grupo "${name}" creado: ${id} (${ids.length} torneo(s)). Enlace: /grupo/${id}`);
+        return 0;
+      }
+      case 'group-assign': {
+        const [groupId, tournamentId] = need(rest, 2, 'group-assign <grupoId> <torneoId>');
+        const target = groupId === 'none' ? null : (groupId as string);
+        store.setTournamentGroup(tournamentId as string, target);
+        out(
+          target
+            ? `Torneo ${tournamentId} ahora es del grupo ${target}.`
+            : `Torneo ${tournamentId} sin grupo.`,
+        );
+        return 0;
+      }
+      case 'group-rename': {
+        const [groupId, rawName] = need(rest, 2, 'group-rename <grupoId> "Nombre"');
+        const name = cleanGroupName(rawName);
+        if (!name) throw new UsageError('El nombre del grupo debe tener entre 1 y 30 caracteres');
+        store.renameGroup(groupId as string, name, 'admin');
+        out(`Grupo renombrado a "${name}".`);
+        return 0;
+      }
       case 'delete-tournament': {
         const [id] = need(rest, 1, 'delete-tournament <torneoId>');
         store.deleteTournament(id as string);
@@ -200,8 +247,15 @@ function countsOf(db: DatabaseSync): Record<string, number> {
     'tournament_matches',
     'admin_audit',
     'schema_migrations',
+    'groups',
   ]) {
-    out[table] = (db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n;
+    // Backups taken before a table existed simply don't have it.
+    const exists = db
+      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
+      .get(table);
+    if (exists) {
+      out[table] = (db.prepare(`SELECT count(*) AS n FROM ${table}`).get() as { n: number }).n;
+    }
   }
   return out;
 }

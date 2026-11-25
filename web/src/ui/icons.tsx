@@ -137,3 +137,30 @@ export const ChatIcon = (p: P) => (
     <path d="M8 9.5h8M8 12.5h5" />
   </Svg>
 );
+
+export const PencilIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M4 20h4L19 9l-4-4L4 16z" />
+    <path d="M13.5 6.5l4 4" />
+  </Svg>
+);
+
+export const BackIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M15 5l-7 7 7 7" />
+  </Svg>
+);
+
+export const ChevronIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M6 9l6 6 6-6" />
+  </Svg>
+);
+
+export const LaurelIcon = (p: P) => (
+  <Svg {...p}>
+    <path d="M7 20c-3-3-4-7-3-11M17 20c3-3 4-7 3-11" />
+    <path d="M5 13c1.5.2 2.6 1 3 2.3M4.3 9.5c1.4 0 2.5.7 3.1 1.8M6 16.6c1.4-.1 2.6.5 3.2 1.6" />
+    <path d="M19 13c-1.5.2-2.6 1-3 2.3M19.7 9.5c-1.4 0-2.5.7-3.1 1.8M18 16.6c-1.4-.1-2.6.5-3.2 1.6" />
+  </Svg>
+);

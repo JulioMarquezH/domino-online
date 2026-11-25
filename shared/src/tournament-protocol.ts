@@ -1,4 +1,5 @@
 /** Wire types for the tournament feature (Socket.IO). The client never sends results or schedules. */
+import type { HallView } from './hall';
 import type { Ack, MicState, RTCIceServerConfig, SignalPayload } from './protocol';
 import type { Letter, LetterAssignment, Pair, Pairing, StandingRow } from './tournament';
 
@@ -23,8 +24,16 @@ export interface TournamentMatchView {
   } | null;
 }
 
+/** The circle of friends a tournament belongs to: its hall of fame lives at /grupo/<id>. */
+export interface GroupRef {
+  id: string;
+  name: string;
+}
+
 export interface TournamentView {
   id: string;
+  /** null for tournaments created before groups existed and never assigned to one. */
+  group: GroupRef | null;
   createdAt: string;
   target: number;
   status: 'active' | 'finished';
@@ -42,6 +51,7 @@ export interface TournamentView {
 
 export interface TournamentCreated {
   id: string;
+  group: GroupRef | null;
   /** In the order the names were typed, each with the letter the server drew. */
   players: LetterAssignment[];
 }
@@ -67,7 +77,17 @@ export interface TournamentSummary {
   id: string;
   status: 'active' | 'finished';
   played: number;
+  group: GroupRef | null;
 }
+
+export interface GroupSummary extends GroupRef {
+  tournaments: number;
+  /** Name keys and display names of everyone who has played in the group (for new tournaments). */
+  people: { key: string; name: string }[];
+}
+
+/** Where a new tournament goes: an existing group (by its link ID) or a brand-new one. */
+export type GroupChoice = { id: string } | { newName: string };
 
 /** Full export for "Descargar respaldo": everything stored, including voided matches. */
 export interface TournamentExport {
@@ -111,10 +131,15 @@ export type TournamentErrorCode =
   | 'INVALID'
   | 'NAMES_COUNT'
   | 'NAME_DUPLICATE'
+  | 'GROUP_NOT_FOUND'
+  | 'GROUP_NAME_INVALID'
   | 'FAILED';
 
 export interface TournamentClientToServer {
-  'tournament:create': (p: { names: string[] }, ack: (r: Ack<TournamentCreated>) => void) => void;
+  'tournament:create': (
+    p: { names: string[]; group?: GroupChoice },
+    ack: (r: Ack<TournamentCreated>) => void,
+  ) => void;
   'tournament:enter': (
     p: { id: string; name?: string; token?: string },
     ack: (r: Ack<TournamentEntered>) => void,
@@ -128,6 +153,14 @@ export interface TournamentClientToServer {
   'tournament:play': (ack: (r: Ack<{ roomId: string }>) => void) => void;
   'tournament:export': (ack: (r: Ack<{ data: TournamentExport }>) => void) => void;
   'tournament:leave': () => void;
+  /** The hall of fame of a group (the group ID is its only secret, like a tournament's). */
+  'group:get': (p: { id: string }, ack: (r: Ack<{ view: HallView }>) => void) => void;
+  /** Validates the group IDs a device remembers; unknown ones are simply absent. */
+  'group:list': (p: { ids: string[] }, ack: (r: Ack<{ items: GroupSummary[] }>) => void) => void;
+  'group:rename': (
+    p: { id: string; name: string },
+    ack: (r: Ack<{ name: string }>) => void,
+  ) => void;
   /** Voice call of the tournament (one per tournament, from its page through its matches). */
   'tvoice:signal': (p: { to: Letter; toSession: string; data: SignalPayload }) => void;
   'tvoice:mic': (p: { mic: MicState }) => void;

@@ -149,6 +149,10 @@ torneo show <ID>                              # jugadores, calendario y tabla
 torneo void-match <ID> <jornada> <cupo> --reason "se anotó mal"
 torneo rename-player <ID> <letra> "Nombre nuevo"
 torneo delete-tournament <ID>                 # solo si nunca tuvo partidos
+torneo groups                                 # grupos (salones de la fama) y sus torneos
+torneo group-create "Nombre" [ID ...]         # crea un grupo con esos torneos
+torneo group-assign <grupoId> <ID>            # mete un torneo en un grupo (none = lo saca)
+torneo group-rename <grupoId> "Nombre"
 torneo audit                                  # últimas acciones
 ```
 
@@ -158,3 +162,25 @@ En local: `npm run admin -w server -- list` (usa `server/data/domino.db`).
   terminado). Hay que dar un motivo. Quienes ya tienen la página abierta ven el cambio al recargar.
 - **Renombrar** conserva la letra; el nombre nuevo no puede coincidir con el de otro jugador.
 - **Borrar** solo funciona si el torneo nunca tuvo un registro de partido (ni anulado).
+
+## Grupos y salón de la fama
+
+Un **grupo** es el círculo de amigos que juega torneos junto. Cada torneo nuevo se crea dentro de un
+grupo (uno que el dispositivo ya conoce, o uno nuevo con su nombre), y el grupo tiene su propia
+página, `/grupo/<ID>`, con el salón de la fama. Como un torneo, el ID del grupo es su único secreto:
+quien tiene el enlace ve el salón; los IDs equivocados cuentan como intentos fallidos.
+
+- **Nada se guarda aparte**: todo sale de los partidos registrados (los anulados no cuentan).
+- Una persona es la misma en todos los torneos del grupo si su nombre coincide sin mayúsculas ni
+  tildes ("José" = "jose"). Al crear un torneo, los nombres del grupo aparecen como botones para
+  escribirlos siempre igual.
+- **Títulos y podios** solo salen de torneos terminados (los empates en el primer puesto dan un
+  título a cada uno). **Partidos, victorias, zapateros y Avg** cuentan todos los partidos, también
+  los del torneo en curso.
+- El ranking histórico ordena por títulos, luego subcampeonatos, terceros puestos, % de victorias
+  y Avg. El palmarés de cada persona (`/grupo/<ID>/<nombre>`) muestra su vitrina (títulos, 2º, 3º y
+  la cuchara de palo), números, trayectoria, con quién gana y contra quién (su bestia negra y su
+  víctima favorita, con al menos 3 enfrentamientos).
+- Cualquiera del grupo puede cambiarle el nombre al grupo (queda en `admin_audit`).
+- Los torneos creados antes de que existieran los grupos no tienen grupo hasta que se les asigna
+  uno con `group-create` o `group-assign`.

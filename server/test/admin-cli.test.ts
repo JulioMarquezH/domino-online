@@ -131,3 +131,32 @@ describe('admin script', () => {
     expect(runAdmin(['--help'], {}, out)).toBe(0);
   });
 });
+
+describe('admin: groups', () => {
+  it('creates a group with existing tournaments, lists, renames and moves them', () => {
+    expect(run('group-create', 'Los de siempre', ID)).toBe(0);
+    const id = /creado: (\w+)/.exec(lines.join('\n'))?.[1] as string;
+    expect(id).toHaveLength(12);
+    lines = [];
+    expect(run('groups')).toBe(0);
+    expect(lines.join('\n')).toContain(`${id}  Los de siempre  1 torneo(s)`);
+    expect(lines.join('\n')).toContain(ID);
+    expect(run('group-rename', id, 'La mesa')).toBe(0);
+    expect(run('group-assign', id, 'ZZZZZZZZZZZZ')).toBe(0);
+    lines = [];
+    run('groups');
+    expect(lines[0]).toContain('La mesa  2 torneo(s)');
+    expect(run('group-assign', 'none', 'ZZZZZZZZZZZZ')).toBe(0);
+    lines = [];
+    run('audit', '10');
+    const log = lines.join('\n');
+    expect(log).toContain('create-group');
+    expect(log).toContain('rename-group');
+    expect(log).toContain('set-tournament-group');
+  });
+
+  it('refuses unknown tournaments and bad names', () => {
+    expect(() => run('group-create', 'X', 'NOPENOPENOPE')).toThrow(UsageError);
+    expect(() => run('group-create', '')).toThrow(UsageError);
+  });
+});

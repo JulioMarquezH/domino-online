@@ -295,7 +295,7 @@ describe('entering a tournament', () => {
       'tournament:list',
       { ids: [id, 'ZZZZZZZZZZZZ', 'garbage', 7] },
     );
-    expect(res).toEqual({ ok: true, items: [{ id, status: 'active', played: 0 }] });
+    expect(res).toEqual({ ok: true, items: [{ id, status: 'active', played: 0, group: null }] });
     expect(await call(c, 'tournament:list', { ids: 'x' })).toMatchObject({ ok: false });
   });
 

@@ -130,7 +130,9 @@ try {
   await ana.page.goto(BASE);
   await ana.page.getByRole('button', { name: 'Torneo' }).click();
   await ana.page.waitForURL(/\/torneo\/nuevo$/);
-  const inputs = ana.page.locator('.tournament-create input');
+  // A first tournament on this device starts its group (its hall of fame).
+  await ana.page.getByLabel('Nombre del grupo').fill('Los de siempre');
+  const inputs = { nth: (i) => ana.page.getByLabel(`Jugador ${i + 1}`) };
   const typed = ['José', 'Beto', 'Caro', 'Dani'];
   for (const [i, n] of typed.entries()) await inputs.nth(i).fill(n);
   // A name repeated up to accents/case is refused.

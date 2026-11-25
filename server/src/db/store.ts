@@ -41,9 +41,16 @@ export interface StoredTournament {
   target: number;
   status: 'active' | 'finished';
   finishedAt: string | null;
+  groupId: string | null;
   players: LetterAssignment[];
   jornadas: StoredJornada[];
   matches: StoredMatch[];
+}
+
+export interface StoredGroup {
+  id: string;
+  name: string;
+  createdAt: string;
 }
 
 export interface MatchRecordInput {
@@ -96,12 +103,29 @@ export class TournamentStore {
   }
 
   /** Creates the tournament, its four players and jornada 1 in one transaction. */
-  create(id: string, target: number, players: readonly LetterAssignment[]): void {
+  create(
+    id: string,
+    target: number,
+    players: readonly LetterAssignment[],
+    group: { id: string } | { newId: string; name: string } | null = null,
+  ): void {
     const now = this.deps.now();
     transaction(this.db, () => {
+      let groupId: string | null = null;
+      if (group && 'newId' in group) {
+        this.db
+          .prepare('INSERT INTO groups (id, name, created_at) VALUES (?, ?, ?)')
+          .run(group.newId, group.name, now);
+        groupId = group.newId;
+      } else if (group) {
+        if (!this.loadGroup(group.id)) throw new StoreError('NOT_FOUND', 'No such group');
+        groupId = group.id;
+      }
       this.db
-        .prepare('INSERT INTO tournaments (id, created_at, target, status) VALUES (?, ?, ?, ?)')
-        .run(id, now, target, 'active');
+        .prepare(
+          'INSERT INTO tournaments (id, created_at, target, status, group_id) VALUES (?, ?, ?, ?, ?)',
+        )
+        .run(id, now, target, 'active', groupId);
       const insert = this.db.prepare(
         'INSERT INTO tournament_players (tournament_id, letter, display_name, name_key) VALUES (?, ?, ?, ?)',
       );
@@ -120,7 +144,9 @@ export class TournamentStore {
 
   load(id: string): StoredTournament | null {
     const t = this.db
-      .prepare('SELECT id, created_at, target, status, finished_at FROM tournaments WHERE id = ?')
+      .prepare(
+        'SELECT id, created_at, target, status, finished_at, group_id FROM tournaments WHERE id = ?',
+      )
       .get(id) as Row | undefined;
     if (!t) return null;
     const players = (
@@ -152,6 +178,7 @@ export class TournamentStore {
       target: t.target as number,
       status: t.status as 'active' | 'finished',
       finishedAt: (t.finished_at as string | null) ?? null,
+      groupId: (t.group_id as string | null) ?? null,
       players,
       jornadas,
       matches,
@@ -161,9 +188,9 @@ export class TournamentStore {
   summaries(ids: readonly string[]): TournamentSummary[] {
     const out: TournamentSummary[] = [];
     const stmt = this.db.prepare(
-      `SELECT t.id, t.status,
+      `SELECT t.id, t.status, g.id AS group_id, g.name AS group_name,
          (SELECT count(*) FROM tournament_matches m WHERE m.tournament_id = t.id AND m.voided_at IS NULL) AS played
-       FROM tournaments t WHERE t.id = ?`,
+       FROM tournaments t LEFT JOIN groups g ON g.id = t.group_id WHERE t.id = ?`,
     );
     for (const id of ids) {
       const r = stmt.get(id) as Row | undefined;
@@ -172,10 +199,93 @@ export class TournamentStore {
           id: r.id as string,
           status: r.status as 'active' | 'finished',
           played: r.played as number,
+          group: r.group_id ? { id: r.group_id as string, name: r.group_name as string } : null,
         });
       }
     }
     return out;
+  }
+
+  // ───────────────────────────── groups ─────────────────────────────
+
+  groupExists(id: string): boolean {
+    return this.db.prepare('SELECT 1 FROM groups WHERE id = ?').get(id) !== undefined;
+  }
+
+  loadGroup(id: string): StoredGroup | null {
+    const r = this.db.prepare('SELECT id, name, created_at FROM groups WHERE id = ?').get(id) as
+      Row | undefined;
+    return r
+      ? { id: r.id as string, name: r.name as string, createdAt: r.created_at as string }
+      : null;
+  }
+
+  /** IDs of the group's tournaments, oldest first. */
+  groupTournamentIds(groupId: string): string[] {
+    return (
+      this.db
+        .prepare('SELECT id FROM tournaments WHERE group_id = ? ORDER BY created_at')
+        .all(groupId) as Row[]
+    ).map((r) => r.id as string);
+  }
+
+  /** Everyone who is a player in one of the group's tournaments (latest spelling per name key). */
+  groupPeople(groupId: string): { key: string; name: string }[] {
+    const rows = this.db
+      .prepare(
+        `SELECT p.name_key, p.display_name FROM tournament_players p
+           JOIN tournaments t ON t.id = p.tournament_id
+         WHERE t.group_id = ? ORDER BY t.created_at`,
+      )
+      .all(groupId) as Row[];
+    const byKey = new Map<string, string>();
+    for (const r of rows) byKey.set(r.name_key as string, r.display_name as string);
+    return [...byKey].map(([key, name]) => ({ key, name }));
+  }
+
+  createGroup(id: string, name: string): void {
+    this.db
+      .prepare('INSERT INTO groups (id, name, created_at) VALUES (?, ?, ?)')
+      .run(id, name, this.deps.now());
+  }
+
+  renameGroup(id: string, name: string, by: 'admin' | 'web'): void {
+    transaction(this.db, () => {
+      const old = this.loadGroup(id);
+      if (!old) throw new StoreError('NOT_FOUND', 'No such group');
+      if (old.name === name) return;
+      this.db.prepare('UPDATE groups SET name = ? WHERE id = ?').run(name, id);
+      this.writeAudit('rename-group', null, { group: id, from: old.name, to: name, by });
+    });
+  }
+
+  /** Admin: puts a tournament in a group (or takes it out with null). */
+  setTournamentGroup(tournamentId: string, groupId: string | null): void {
+    transaction(this.db, () => {
+      if (!this.exists(tournamentId)) throw new StoreError('NOT_FOUND', 'No such tournament');
+      if (groupId && !this.groupExists(groupId)) throw new StoreError('NOT_FOUND', 'No such group');
+      this.db
+        .prepare('UPDATE tournaments SET group_id = ? WHERE id = ?')
+        .run(groupId, tournamentId);
+      this.writeAudit('set-tournament-group', tournamentId, { group: groupId });
+    });
+  }
+
+  listGroups(): { id: string; name: string; createdAt: string; tournaments: number }[] {
+    return (
+      this.db
+        .prepare(
+          `SELECT g.id, g.name, g.created_at,
+             (SELECT count(*) FROM tournaments t WHERE t.group_id = g.id) AS n
+           FROM groups g ORDER BY g.created_at`,
+        )
+        .all() as Row[]
+    ).map((r) => ({
+      id: r.id as string,
+      name: r.name as string,
+      createdAt: r.created_at as string,
+      tournaments: r.n as number,
+    }));
   }
 
   // ───────────────────────────── identities ─────────────────────────────
@@ -458,6 +568,7 @@ export class TournamentStore {
       'tournament_matches',
       'admin_audit',
       'schema_migrations',
+      'groups',
     ]) {
       out[table] = this.count(`SELECT count(*) AS n FROM ${table}`);
     }

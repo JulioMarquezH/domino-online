@@ -1,7 +1,7 @@
 import { standingsText, type LetterAssignment, type TournamentView } from '@domino/shared';
 import { useState } from 'react';
 import { unlockAudio } from '../../audio/context';
-import { navigate, roomPath, tournamentUrl } from '../../net/router';
+import { groupPath, navigate, roomPath, tournamentUrl } from '../../net/router';
 import { exportTournament, leaveTournament, playNext } from '../../net/tournament';
 import { copyText, useCopied } from '../../ui/hooks';
 import { CheckIcon, DoorIcon, DownloadIcon, LinkIcon, TableIcon, TrophyIcon } from '../../ui/icons';
@@ -85,6 +85,21 @@ export function TournamentPage({ view, you }: { view: TournamentView; you: Lette
           {' '}
           · a {view.target} puntos · {view.played} de 12 partidos
         </span>
+        {view.group && (
+          <>
+            {' '}
+            <a
+              className="t-group-link"
+              href={groupPath(view.group.id)}
+              onClick={(e) => {
+                e.preventDefault();
+                if (view.group) navigate(groupPath(view.group.id));
+              }}
+            >
+              <TrophyIcon size={16} /> Salón de la fama de {view.group.name}
+            </a>
+          </>
+        )}
       </p>
 
       {finished && <ChampionBanner view={view} />}

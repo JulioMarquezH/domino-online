@@ -5,6 +5,7 @@ import './styles/base.css';
 import './styles/screens.css';
 import './styles/table.css';
 import './styles/tournament.css';
+import './styles/hall.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';

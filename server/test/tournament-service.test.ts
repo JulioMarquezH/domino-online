@@ -233,3 +233,88 @@ describe('rooms per slot', () => {
     expect(`${letterAt(1)}${letterAt(3)}`).toBe(p2);
   });
 });
+
+describe('groups and their hall of fame', () => {
+  it('creates a group with the first tournament and puts the next ones in it', async () => {
+    const first = service.create(NAMES, ctx, { newName: '  Los   de siempre ' });
+    if (!first.ok) throw new Error(first.code);
+    expect(first.group?.name).toBe('Los de siempre');
+    const groupId = first.group?.id as string;
+    expect(groupId).toHaveLength(TOURNAMENT_ID_LENGTH);
+    expect(service.view(first.id)?.group).toEqual({ id: groupId, name: 'Los de siempre' });
+
+    const second = service.create(['Ana', 'Beto', 'Caro', 'Eva'], ctx, {
+      id: groupId.toLowerCase(),
+    });
+    expect(second).toMatchObject({ ok: true, group: { id: groupId } });
+    expect(store.groupTournamentIds(groupId)).toHaveLength(2);
+
+    // Before anyone plays, the hall has the seasons but nobody in it yet.
+    let hall = service.hall(groupId, ctx);
+    if (!hall.ok) throw new Error(hall.code);
+    expect(hall.view.seasons).toHaveLength(2);
+    expect(hall.view.people).toEqual([]);
+
+    await playNextMatch(first.id);
+    hall = service.hall(groupId, ctx);
+    if (!hall.ok) throw new Error(hall.code);
+    expect(hall.view.totals.matches).toBe(1);
+    expect(hall.view.people.map((p) => p.name).sort()).toEqual(['Ana', 'Beto', 'Caro', 'Dani']);
+
+    // The device list gets everyone who plays in the group (for the next tournament's names).
+    const list = service.groups([groupId, 'ZZZZZZZZZZZZ'], ctx);
+    expect(list.ok && list.items).toEqual([
+      expect.objectContaining({ id: groupId, tournaments: 2 }),
+    ]);
+    if (list.ok) {
+      expect(list.items[0]?.people.map((p) => p.name).sort()).toEqual([
+        'Ana',
+        'Beto',
+        'Caro',
+        'Dani',
+        'Eva',
+      ]);
+    }
+    // Tournament summaries say which group they belong to.
+    expect(store.summaries([first.id])[0]?.group?.id).toBe(groupId);
+  }, 30_000);
+
+  it('a wrong group ID is a failed guess and never creates anything', () => {
+    const before = store.listTournaments().length;
+    expect(service.create(NAMES, ctx, { id: 'ZZZZZZZZZZZZ' })).toEqual({
+      ok: false,
+      code: 'GROUP_NOT_FOUND',
+    });
+    expect(service.create(NAMES, ctx, { newName: '   ' })).toEqual({
+      ok: false,
+      code: 'GROUP_NAME_INVALID',
+    });
+    expect(store.listTournaments()).toHaveLength(before);
+    expect(service.hall('ZZZZZZZZZZZZ', ctx)).toEqual({ ok: false, code: 'NOT_FOUND' });
+    // Enough wrong guesses and the IP has to wait.
+    for (let i = 0; i < 12; i++) service.hall('ZZZZZZZZZZZZ', ctx);
+    expect(service.hall('ZZZZZZZZZZZZ', ctx)).toMatchObject({ ok: false, code: 'RATE_LIMITED' });
+  });
+
+  it('renames a group and keeps it in the audit log', () => {
+    const t = service.create(NAMES, ctx, { newName: 'Viejo' });
+    if (!t.ok) throw new Error(t.code);
+    const id = t.group?.id as string;
+    expect(service.renameGroup(id, 'Los de siempre', ctx)).toEqual({
+      ok: true,
+      name: 'Los de siempre',
+    });
+    expect(service.renameGroup(id, '', ctx)).toEqual({ ok: false, code: 'GROUP_NAME_INVALID' });
+    expect(service.view(t.id)?.group?.name).toBe('Los de siempre');
+    expect(store.auditLog(1)[0]).toMatchObject({
+      action: 'rename-group',
+      details: { from: 'Viejo', to: 'Los de siempre', by: 'web' },
+    });
+  });
+
+  it('tournaments created without a group keep working as before', () => {
+    const t = newTournament();
+    expect(t.group).toBeNull();
+    expect(service.view(t.id)?.group).toBeNull();
+  });
+});
