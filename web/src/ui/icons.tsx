@@ -138,13 +138,6 @@ export const ChatIcon = (p: P) => (
   </Svg>
 );
 
-export const PencilIcon = (p: P) => (
-  <Svg {...p}>
-    <path d="M4 20h4L19 9l-4-4L4 16z" />
-    <path d="M13.5 6.5l4 4" />
-  </Svg>
-);
-
 export const BackIcon = (p: P) => (
   <Svg {...p}>
     <path d="M15 5l-7 7 7 7" />

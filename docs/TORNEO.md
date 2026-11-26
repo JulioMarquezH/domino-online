@@ -149,10 +149,7 @@ torneo show <ID>                              # jugadores, calendario y tabla
 torneo void-match <ID> <jornada> <cupo> --reason "se anotó mal"
 torneo rename-player <ID> <letra> "Nombre nuevo"
 torneo delete-tournament <ID>                 # solo si nunca tuvo partidos
-torneo groups                                 # grupos (salones de la fama) y sus torneos
-torneo group-create "Nombre" [ID ...]         # crea un grupo con esos torneos
-torneo group-assign <grupoId> <ID>            # mete un torneo en un grupo (none = lo saca)
-torneo group-rename <grupoId> "Nombre"
+torneo name-tournament <ID> "Nombre"         # nombre en el salón de la fama ("" = sin nombre)
 torneo audit                                  # últimas acciones
 ```
 
@@ -163,24 +160,24 @@ En local: `npm run admin -w server -- list` (usa `server/data/domino.db`).
 - **Renombrar** conserva la letra; el nombre nuevo no puede coincidir con el de otro jugador.
 - **Borrar** solo funciona si el torneo nunca tuvo un registro de partido (ni anulado).
 
-## Grupos y salón de la fama
+## Nombre del torneo y salón de la fama
 
-Un **grupo** es el círculo de amigos que juega torneos junto. Cada torneo nuevo se crea dentro de un
-grupo (uno que el dispositivo ya conoce, o uno nuevo con su nombre), y el grupo tiene su propia
-página, `/grupo/<ID>`, con el salón de la fama. Como un torneo, el ID del grupo es su único secreto:
-quien tiene el enlace ve el salón; los IDs equivocados cuentan como intentos fallidos.
+Al crear un torneo se le puede poner un **nombre** (opcional, hasta 40 caracteres: "Copa de
+diciembre"). Los torneos sin nombre salen como "Torneo #n" (n = su orden entre los terminados). Un
+administrador puede ponerlo o cambiarlo con `name-tournament` (queda en `admin_audit`).
 
-- **Nada se guarda aparte**: todo sale de los partidos registrados (los anulados no cuentan).
-- Una persona es la misma en todos los torneos del grupo si su nombre coincide sin mayúsculas ni
-  tildes ("José" = "jose"). Al crear un torneo, los nombres del grupo aparecen como botones para
-  escribirlos siempre igual.
-- **Títulos y podios** solo salen de torneos terminados (los empates en el primer puesto dan un
-  título a cada uno). **Partidos, victorias, zapateros y Avg** cuentan todos los partidos, también
-  los del torneo en curso.
+El **salón de la fama** (`/salon`, enlazado desde el inicio) es **público**: cualquiera ve todos
+los torneos **terminados**, con su nombre, quiénes jugaron, el podio y la tabla final. Un torneo en
+curso sigue siendo privado para sus jugadores hasta que termina.
+
+- **Nada se guarda aparte**: todo sale de los partidos registrados de los torneos terminados (los
+  anulados no cuentan).
+- Una persona es la misma en todos los torneos si su nombre coincide sin mayúsculas ni tildes
+  ("José" = "jose"). Al crear un torneo, los nombres del salón aparecen como botones para escribirlos
+  siempre igual. Dos personas distintas con el mismo nombre comparten palmarés.
+- Los empates en el primer puesto dan un título a cada uno; el último puesto se lleva la cuchara de
+  palo.
 - El ranking histórico ordena por títulos, luego subcampeonatos, terceros puestos, % de victorias
-  y Avg. El palmarés de cada persona (`/grupo/<ID>/<nombre>`) muestra su vitrina (títulos, 2º, 3º y
+  y Avg. El palmarés de cada persona (`/salon/<nombre>`) muestra su vitrina (títulos, 2º, 3º y
   la cuchara de palo), números, trayectoria, con quién gana y contra quién (su bestia negra y su
   víctima favorita, con al menos 3 enfrentamientos).
-- Cualquiera del grupo puede cambiarle el nombre al grupo (queda en `admin_audit`).
-- Los torneos creados antes de que existieran los grupos no tienen grupo hasta que se les asigna
-  uno con `group-create` o `group-assign`.

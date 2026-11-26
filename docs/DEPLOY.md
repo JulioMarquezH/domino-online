@@ -158,8 +158,7 @@ torneo show <ID>
 torneo void-match <ID> <jornada> <cupo> --reason "motivo"
 torneo rename-player <ID> <letra> "Nombre"
 torneo delete-tournament <ID>        # solo torneos sin partidos
-torneo groups                        # grupos (salones de la fama)
-torneo group-create "Nombre" [ID ...]
+torneo name-tournament <ID> "Nombre" # nombre en el salón de la fama
 torneo audit
 ```
 

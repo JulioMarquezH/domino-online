@@ -1,11 +1,10 @@
 /**
- * Hall of fame of a group: everything derived from the tournaments' match records, as pure
- * functions (the server stores nothing extra).
+ * The public hall of fame: everything derived from the match records of the finished
+ * tournaments, as pure functions (the server stores nothing extra). A tournament in progress
+ * stays private to its players until it ends.
  *
  * People are identified across tournaments by their name key ("José" = "jose"), the same rule
- * that makes names unique inside a tournament. Titles and podiums only come from finished
- * tournaments; the career numbers (matches, wins, zapateros, Avg) count every match played,
- * including those of a tournament still in progress. Voided matches never count.
+ * that makes names unique inside a tournament. Voided matches never count.
  */
 import {
   computeStandings,
@@ -18,19 +17,22 @@ import {
   type StandingRow,
 } from './tournament';
 
-export const GROUP_NAME_MAX_LENGTH = 30;
+export const TOURNAMENT_TITLE_MAX_LENGTH = 40;
 /** Fewer matches than this and a percentage is not a record yet. */
 export const RECORD_MIN_MATCHES = 6;
 /** Meetings needed before someone counts as your "bestia negra" or favourite victim. */
 export const RIVAL_MIN_MEETINGS = 3;
 
-/** Trimmed, single-spaced group name (1–30 chars) or null. */
-export function cleanGroupName(raw: unknown): string | null {
+/** Trimmed, single-spaced tournament name (1–40 chars) or null. */
+export function cleanTournamentName(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const name = raw.replace(/\s+/g, ' ').trim();
-  if (name.length < 1 || [...name].length > GROUP_NAME_MAX_LENGTH) return null;
+  if (name.length < 1 || [...name].length > TOURNAMENT_TITLE_MAX_LENGTH) return null;
   return name;
 }
+
+/** What a tournament is called: its name, or "Torneo #n" by its place in the hall. */
+export const tournamentLabel = (name: string | null, number: number) => name ?? `Torneo #${number}`;
 
 export interface HallMatchInput extends PlayedMatch {
   endedAt: string;
@@ -38,6 +40,7 @@ export interface HallMatchInput extends PlayedMatch {
 
 export interface HallTournamentInput {
   id: string;
+  name: string | null;
   createdAt: string;
   finishedAt: string | null;
   status: 'active' | 'finished';
@@ -47,22 +50,23 @@ export interface HallTournamentInput {
 
 export interface HallSeason {
   id: string;
-  /** 1 for the group's first tournament, in creation order. */
+  /** 1 for the first finished tournament, in creation order. */
   number: number;
-  status: 'active' | 'finished';
+  /** The tournament's name, or "Torneo #n". */
+  label: string;
   createdAt: string;
   finishedAt: string | null;
   played: number;
   standings: (StandingRow & { key: string })[];
-  /** Name keys sharing first place (finished tournaments only). */
+  /** Name keys sharing first place. */
   champions: string[];
 }
 
 export interface Placement {
   tournamentId: string;
   number: number;
+  label: string;
   rank: number;
-  finished: boolean;
 }
 
 export interface Mate {
@@ -86,11 +90,10 @@ export interface HallPerson {
   /** The name as written in their latest tournament. */
   name: string;
   tournaments: number;
-  /** Finished tournaments only. */
   titles: number;
   seconds: number;
   thirds: number;
-  /** Last place in a finished tournament. */
+  /** Last place in a tournament. */
   spoons: number;
   pj: number;
   pg: number;
@@ -125,10 +128,8 @@ export interface HallRecord {
 }
 
 export interface HallView {
-  group: { id: string; name: string; createdAt: string };
   totals: {
     tournaments: number;
-    finished: number;
     matches: number;
     zapateros: number;
     people: number;
@@ -199,17 +200,17 @@ function leaders<T>(items: T[], score: (t: T) => number, min = 1): T[] {
   return items.filter((t) => score(t) === best);
 }
 
-export function buildHallOfFame(
-  group: { id: string; name: string; createdAt: string },
-  tournaments: readonly HallTournamentInput[],
-): HallView {
-  const ordered = [...tournaments].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+export function buildHallOfFame(tournaments: readonly HallTournamentInput[]): HallView {
+  // Only finished tournaments are public; one still being played stays with its players.
+  const ordered = tournaments
+    .filter((t) => t.status === 'finished')
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   const people = new Map<string, Acc>();
   const seasons: HallSeason[] = [];
   let matches = 0;
   let zapateros = 0;
   let order = 0;
-  type Margin = { margin: number; winners: string[]; losers: string[]; score: string; t: number };
+  type Margin = { margin: number; winners: string[]; losers: string[]; score: string; t: string };
   // Held in an object: TypeScript can't follow a `let` reassigned inside the callbacks below.
   const beating: { best: Margin | null } = { best: null };
 
@@ -244,6 +245,7 @@ export function buildHallOfFame(
 
   ordered.forEach((t, index) => {
     const number = index + 1;
+    const label = tournamentLabel(t.name, number);
     const counted = t.matches.filter((m) => !m.voided);
     const keyOf = new Map<Letter, string>(
       t.players.map((p) => [p.letter, normalizeNameKey(p.name)]),
@@ -253,18 +255,17 @@ export function buildHallOfFame(
       ...r,
       key: keyOf.get(r.letter) as string,
     }));
-    const finished = t.status === 'finished';
     seasons.push({
       id: t.id,
       number,
-      status: t.status,
+      label,
       createdAt: t.createdAt,
       finishedAt: t.finishedAt,
       played: counted.length,
       standings,
-      champions: finished ? standings.filter((r) => r.rank === 1).map((r) => r.key) : [],
+      champions: standings.filter((r) => r.rank === 1).map((r) => r.key),
     });
-    if (counted.length === 0) return; // a tournament nobody played yet adds nobody
+    if (counted.length === 0) return; // ended by an admin before anyone played: adds nobody
 
     for (const p of t.players) accOf(normalizeNameKey(p.name), p.name, t.createdAt);
     const worst = Math.max(...standings.map((r) => r.rank));
@@ -275,13 +276,11 @@ export function buildHallOfFame(
       a.avg += r.avg;
       a.zap += r.zap;
       a.zapReceived += r.zapReceived;
-      a.placements.push({ tournamentId: t.id, number, rank: r.rank, finished });
-      if (finished) {
-        if (r.rank === 1) a.titles++;
-        else if (r.rank === 2) a.seconds++;
-        else if (r.rank === 3) a.thirds++;
-        if (r.rank === worst && worst > 1) a.spoons++;
-      }
+      a.placements.push({ tournamentId: t.id, number, label, rank: r.rank });
+      if (r.rank === 1) a.titles++;
+      else if (r.rank === 2) a.seconds++;
+      else if (r.rank === 3) a.thirds++;
+      if (r.rank === worst && worst > 1) a.spoons++;
     }
 
     const byTime = [...counted].sort(
@@ -335,7 +334,7 @@ export function buildHallOfFame(
           winners: names[w] as string[],
           losers: names[1 - w] as string[],
           score: `${Math.max(m.scorePair1, m.scorePair2)}-${Math.min(m.scorePair1, m.scorePair2)}`,
-          t: number,
+          t: label,
         };
       }
     }
@@ -450,15 +449,13 @@ export function buildHallOfFame(
       title: 'La paliza',
       holders: keys,
       value: b.score,
-      detail: `a ${b.losers.join(' y ')} · torneo #${b.t}`,
+      detail: `a ${b.losers.join(' y ')} · ${b.t}`,
     });
   }
 
   return {
-    group,
     totals: {
       tournaments: ordered.length,
-      finished: ordered.filter((t) => t.status === 'finished').length,
       matches,
       zapateros,
       people: list.length,

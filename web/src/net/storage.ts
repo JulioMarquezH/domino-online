@@ -5,16 +5,8 @@ const roomKey = (roomId: string) => `domino:room:${roomId}`;
 /** Device identity inside a tournament: `tournament:<ID>` (the token the server issued). */
 const tournamentKey = (id: string) => `tournament:${id}`;
 const TOURNAMENTS_KEY = 'domino:tournaments';
-const GROUPS_KEY = 'domino:groups';
 /** Which tournament a game room belongs to, so the room join can present the device's token. */
 const roomTournamentKey = (roomId: string) => `domino:room-tournament:${roomId}`;
-
-/** A group whose link this device opened (or that one of its tournaments belongs to). */
-export interface KnownGroup {
-  id: string;
-  name: string;
-  at: number;
-}
 
 export interface KnownTournament {
   id: string;
@@ -83,43 +75,6 @@ export const storage = {
       JSON.stringify(storage.getKnownTournaments().filter((t) => t.id !== id)),
     );
     write(tournamentKey(id), null);
-  },
-  getKnownGroups: (): KnownGroup[] => {
-    try {
-      const raw: unknown = JSON.parse(read(GROUPS_KEY) ?? '[]');
-      return Array.isArray(raw)
-        ? raw.filter(
-            (g): g is KnownGroup =>
-              typeof g === 'object' &&
-              g !== null &&
-              typeof (g as KnownGroup).id === 'string' &&
-              typeof (g as KnownGroup).name === 'string',
-          )
-        : [];
-    } catch {
-      return [];
-    }
-  },
-  /** Remembers a group (most recent first). `touch: false` updates the name without reordering. */
-  rememberGroup: (group: { id: string; name: string }, touch = true) => {
-    const list = storage.getKnownGroups();
-    const old = list.find((g) => g.id === group.id);
-    if (!touch && old) {
-      // Already known: refresh the name, keep its place in the list.
-      write(
-        GROUPS_KEY,
-        JSON.stringify(list.map((g) => (g.id === group.id ? { ...g, name: group.name } : g))),
-      );
-      return;
-    }
-    const next: KnownGroup = { id: group.id, name: group.name, at: Date.now() };
-    write(
-      GROUPS_KEY,
-      JSON.stringify([next, ...list.filter((g) => g.id !== group.id)].slice(0, 10)),
-    );
-  },
-  forgetGroup: (id: string) => {
-    write(GROUPS_KEY, JSON.stringify(storage.getKnownGroups().filter((g) => g.id !== id)));
   },
   getFlag: (name: string) => read(`domino:flag:${name}`) === '1',
   setFlag: (name: string) => write(`domino:flag:${name}`, '1'),

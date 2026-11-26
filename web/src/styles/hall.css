@@ -73,49 +73,6 @@
   color: transparent;
 }
 
-.ghost-icon {
-  flex: none;
-  width: 36px;
-  height: 36px;
-  color: var(--ink-3);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 50%;
-  display: inline-grid;
-  place-items: center;
-}
-
-.ghost-icon:hover,
-.ghost-icon:focus-visible {
-  color: var(--brass-hi);
-  border-color: var(--line);
-}
-
-.hall-rename {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  margin: 10px auto 16px;
-  max-width: 520px;
-}
-
-.hall-rename input {
-  flex: 1 1 220px;
-  min-width: 0;
-  min-height: 44px;
-  padding: 0 14px;
-  border-radius: 12px;
-  border: 1px solid var(--line);
-  background: rgba(0, 0, 0, 0.25);
-  color: var(--ink);
-  font: 600 1.15rem var(--font-display);
-}
-
-.hall-rename .form-error {
-  flex-basis: 100%;
-}
-
 .hall-totals {
   list-style: none;
   margin: 0;
@@ -213,9 +170,9 @@
 /* layout */
 .hall-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
   grid-template-areas:
-    'ranking showcase'
+    'showcase ranking'
     'records records';
   gap: 18px;
   align-items: start;
@@ -245,8 +202,8 @@
   .hall-grid {
     grid-template-columns: minmax(0, 1fr);
     grid-template-areas:
-      'ranking'
       'showcase'
+      'ranking'
       'records';
   }
 }
@@ -461,7 +418,7 @@ td.neg,
 .season-head {
   width: 100%;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
@@ -493,25 +450,86 @@ td.neg,
   min-width: 0;
 }
 
-.season-champ {
-  display: flex;
-  align-items: center;
-  gap: 6px;
+.season-title {
   font-family: var(--font-display);
-  font-size: 1.15rem;
+  font-size: 1.2rem;
   font-weight: 650;
-  color: var(--gold-hi);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.2;
+  color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
+/* The podium: champion big and golden, then silver and bronze. */
 .season-podium {
+  list-style: none;
+  margin: 0;
+  padding: 0 14px 10px;
+  display: grid;
+  gap: 4px;
+}
+
+.podium-step {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 14px;
-  font-size: 0.88rem;
+  align-items: center;
+  gap: 0 6px;
+  font-size: 0.95rem;
   color: var(--ink-2);
+}
+
+.podium-step a {
+  color: inherit;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.podium-step a:hover,
+.podium-step a:focus-visible {
+  text-decoration: underline;
+}
+
+.podium-step.gold {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  color: var(--gold-hi);
+}
+
+.podium-mark {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+}
+
+.podium-mark .medal {
+  margin: 0;
+}
+
+.season-players {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0;
+  padding: 10px 14px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.season-player {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 10px 3px 3px;
+  border-radius: 999px;
+  background: rgba(255, 244, 214, 0.05);
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.season-player:hover,
+.season-player:focus-visible {
+  background: rgba(255, 244, 214, 0.1);
 }
 
 .season-chev {
@@ -532,45 +550,6 @@ td.neg,
 
 .final-table td a {
   font-weight: 650;
-}
-
-.season-card.live {
-  border-color: rgba(125, 242, 185, 0.35);
-}
-
-.live-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.78rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--speak);
-}
-
-.live-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--speak);
-  box-shadow: 0 0 0 3px rgba(125, 242, 185, 0.2);
-}
-
-.live-bar {
-  display: block;
-  height: 5px;
-  margin-top: 4px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-  overflow: hidden;
-}
-
-.live-bar span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, var(--felt-hi), var(--speak));
 }
 
 /* records */
@@ -1009,13 +988,7 @@ td.neg,
   color: var(--ink-2);
 }
 
-/* Home: the groups this device belongs to */
-.known-groups {
-  display: grid;
-  gap: 8px;
-}
-
-.group-entry {
+.hall-entry {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -1032,7 +1005,7 @@ td.neg,
     rgba(14, 32, 26, 0.7);
 }
 
-.group-entry .cup {
+.hall-entry .cup {
   flex: none;
   width: 40px;
   height: 40px;
@@ -1043,14 +1016,19 @@ td.neg,
   background: radial-gradient(circle at 35% 30%, #fbe7a7, #e0b458 55%, #8f6522);
 }
 
-.group-entry strong {
+.hall-entry strong {
   display: block;
   font-family: var(--font-display);
   font-size: 1.1rem;
 }
 
-/* Tournament page: link to its group's hall */
-.t-group-link {
+/* Home: the way into the hall */
+.hall-entry span {
+  display: grid;
+}
+
+/* Tournament page: link to the hall once it is finished */
+.t-hall-link {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -1059,22 +1037,11 @@ td.neg,
   text-decoration: none;
 }
 
-/* New tournament: which group */
-.group-choice {
-  display: grid;
-  gap: 8px;
-}
-
+/* New tournament: its name and the hall's people as chips */
 .field-label {
   font-size: 0.82rem;
   color: var(--ink-2);
   font-weight: 600;
-}
-
-.group-options {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
 }
 
 .chip-btn {
@@ -1089,16 +1056,43 @@ td.neg,
   cursor: pointer;
 }
 
-.chip-btn.on {
-  color: #2a1a05;
-  border-color: transparent;
-  background: linear-gradient(180deg, var(--brass-hi), var(--brass));
-}
-
 .name-suggestions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 6px;
+}
+
+.name-suggestions .field-label {
+  flex-basis: 100%;
+}
+
+.confirm-title {
+  display: grid;
+  margin: 0;
+}
+
+.confirm-title strong {
+  font-family: var(--font-display);
+  font-size: 1.3rem;
+}
+
+/* Tournament page: its name above the code */
+.t-name {
+  margin: 2px 0 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.25rem, 4vw, 1.7rem);
+  font-weight: 650;
+  line-height: 1.15;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+/* Home: a tournament's name in "Tus torneos" */
+.known-name {
+  font-family: var(--font-display);
+  font-weight: 650;
+  color: var(--brass-hi);
 }
 
 .name-suggestions .chip-btn {

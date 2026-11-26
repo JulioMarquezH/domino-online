@@ -116,7 +116,6 @@ try {
   // ── create the tournament and enter as the four players ──
   await julio.page.goto(BASE);
   await julio.page.getByRole('button', { name: 'Torneo' }).click();
-  await julio.page.getByLabel('Nombre del grupo').fill('Los de siempre');
   for (const [i, n] of NAMES.entries()) await julio.page.getByLabel(`Jugador ${i + 1}`).fill(n);
   await julio.page.getByRole('button', { name: 'Continuar' }).click();
   await julio.page.getByRole('button', { name: 'Crear torneo' }).click();

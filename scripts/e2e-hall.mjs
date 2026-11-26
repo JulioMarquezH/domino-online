@@ -1,8 +1,10 @@
 /**
- * Groups and their hall of fame, through the real screens on a phone:
- * a tournament with a new group → its (empty) hall → a second tournament from the hall with the
- * group's names as chips → rename → a device that only knows a tournament finds the group at home.
- *   BASE_URL=http://localhost:5180 node scripts/e2e-hall.mjs   (a running server)
+ * The public hall of fame through the real screens. Needs a server with at least one finished
+ * tournament (e.g. a copy of production data):
+ *   BASE_URL=http://localhost:5181 node scripts/e2e-hall.mjs
+ * Home → hall: each finished tournament with its name, who played and the podium → final table →
+ * someone's palmarés → a new named tournament whose names come from the hall as chips → it stays
+ * out of the hall while it is being played. The desktop page scrolls with the mouse wheel.
  */
 import { chromium } from 'playwright';
 
@@ -16,115 +18,106 @@ const browser = await chromium.launch({
   channel: process.env.E2E_CHANNEL ?? 'chrome',
   headless: !process.env.E2E_HEADFUL,
 });
-const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 const errors = [];
-const mk = async () => {
-  const c = await browser.newContext({ ...phone, deviceScaleFactor: 2 });
+const mk = async (opts) => {
+  const c = await browser.newContext(opts);
   const p = await c.newPage();
   p.on('pageerror', (e) => errors.push(e.message));
   return p;
 };
-const suffix = Math.random().toString(36).slice(2, 6);
-const GROUP = `Peña ${suffix}`;
-const NAMES = ['Ana', 'Beto', 'Caro', 'Dani'];
 
 try {
-  const p = await mk();
-  await p.goto(`${BASE}/torneo/nuevo`);
-  // A device with no groups starts a new one.
-  assert(
-    await p.getByRole('button', { name: '+ Grupo nuevo' }).getAttribute('aria-pressed'),
-    'new group preselected',
-  );
-  for (const [i, n] of NAMES.entries()) await p.getByLabel(`Jugador ${i + 1}`).fill(n);
-  await p.getByRole('button', { name: 'Continuar' }).click();
-  assert(
-    (await p.locator('.form-error').innerText()).includes('nombre al grupo'),
-    'the group needs a name',
-  );
-  await p.getByLabel('Nombre del grupo').fill(GROUP);
-  await p.getByRole('button', { name: 'Continuar' }).click();
-  assert((await p.locator('.card').innerText()).includes(`Grupo: ${GROUP}`), 'confirm shows it');
-  await p.getByRole('button', { name: 'Crear torneo' }).click();
-  await p.getByRole('button', { name: `Salón de la fama de ${GROUP}` }).waitFor({ timeout: 10000 });
-  const firstUrl = await p.locator('.t-id.big').innerText();
-  log(`tournament ${firstUrl} created in a new group "${GROUP}"`);
-
-  // Its hall: empty until someone plays, with a way to start the next tournament.
-  await p.getByRole('button', { name: `Salón de la fama de ${GROUP}` }).click();
-  await p.locator('.hall-name').waitFor();
-  const groupId = new URL(p.url()).pathname.split('/')[2];
-  assert((await p.locator('.hall-name').innerText()).trim() === GROUP, 'hall title');
-  await p.locator('.hall-empty').waitFor();
-  await p.screenshot({ path: `${OUT}/hall-01-empty.png`, fullPage: true });
-  log(`hall /grupo/${groupId}: empty state until the first match`);
-
-  // Second tournament from the hall: the group is preselected and its people are chips.
-  await p.getByRole('button', { name: 'Nuevo torneo del grupo' }).click();
-  await p.locator('.name-suggestions').waitFor();
-  assert(
-    (await p.getByRole('button', { name: GROUP }).getAttribute('aria-pressed')) === 'true',
-    'group preselected from the hall',
-  );
-  for (const n of ['Dani', 'Ana', 'Caro']) {
-    await p.locator('.name-suggestions').getByRole('button', { name: n }).click();
-  }
-  assert(
-    await p.locator('.name-suggestions').getByRole('button', { name: 'Ana' }).isDisabled(),
-    'a used name is greyed out',
-  );
-  await p.getByLabel('Jugador 4').fill('Eva');
-  assert((await p.getByLabel('Jugador 1').inputValue()) === 'Dani', 'chips fill in order');
-  await p.screenshot({ path: `${OUT}/hall-02-new-with-chips.png`, fullPage: true });
-  await p.getByRole('button', { name: 'Continuar' }).click();
-  await p.getByRole('button', { name: 'Crear torneo' }).click();
-  await p.getByRole('button', { name: 'Entrar al torneo' }).waitFor({ timeout: 10000 });
-  log('second tournament: group preselected, three names by tapping chips');
-
-  // The tournament page links to the hall.
-  await p.getByRole('button', { name: 'Entrar al torneo' }).click();
-  await p.getByLabel('Tu nombre').fill('Eva');
-  await p.getByRole('button', { name: /Entrar/ }).click();
-  await p.locator('.t-group-link').waitFor({ timeout: 10000 });
-  assert((await p.locator('.t-group-link').innerText()).includes(GROUP), 'link to the hall');
-  await p.locator('.t-group-link').click();
-  await p.locator('.hall-totals').waitFor();
-  assert((await p.locator('.hall-totals').innerText()).includes('2 torneos'), 'two tournaments');
-  log('tournament page → hall: 2 tournaments');
-
-  // Rename the group.
-  await p.getByRole('button', { name: 'Cambiar el nombre del grupo' }).click();
-  await p.getByLabel('Nombre del grupo').fill(`${GROUP} FC`);
-  await p.getByRole('button', { name: 'Guardar' }).click();
-  await p.locator('.hall-name', { hasText: `${GROUP} FC` }).waitFor();
-  log('rename: the hall shows the new name');
-
-  // Home lists the group.
+  // ── a phone: home → hall ──
+  const p = await mk({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    deviceScaleFactor: 2,
+  });
   await p.goto(BASE);
-  await p.locator('.group-entry', { hasText: `${GROUP} FC` }).waitFor({ timeout: 10000 });
-  await p.screenshot({ path: `${OUT}/hall-03-home.png`, fullPage: true });
-  log('home: the group appears as "Salón de la fama"');
-
-  // A friend's phone that only ever opened the first tournament finds the group at home too.
-  const friend = await mk();
-  await friend.goto(BASE);
-  const firstId = firstUrl.trim();
-  await friend.evaluate(
-    (id) =>
-      localStorage.setItem(
-        'domino:tournaments',
-        JSON.stringify([{ id, label: 'Ana · Beto · Caro · Dani', at: Date.now() }]),
-      ),
-    firstId,
+  await p.getByRole('button', { name: 'Salón de la fama' }).click();
+  await p.waitForURL(/\/salon$/);
+  await p.locator('.season-card').first().waitFor({ timeout: 10000 });
+  const cards = await p.locator('.season-card').count();
+  const card = p.locator('.season-card').first();
+  const title = (await card.locator('.season-title').innerText()).trim();
+  const podium = await card.locator('.podium-step').allInnerTexts();
+  const players = await card.locator('.season-player').allInnerTexts();
+  assert(title.length > 0, 'the tournament has a name');
+  assert(podium.length >= 1, 'a podium');
+  assert(players.length === 4, `four players, got ${players.length}`);
+  assert(
+    (await p.locator('.hall-totals').innerText()).includes(`${cards} torneo`),
+    'totals count the cards',
   );
-  await friend.reload();
-  await friend.locator('.group-entry', { hasText: `${GROUP} FC` }).waitFor({ timeout: 10000 });
-  log('a device that only knew the tournament now sees its group at home');
+  await p.screenshot({ path: `${OUT}/hall-01-phone.png`, fullPage: true });
+  log(`hall: ${cards} finished tournament(s); latest "${title}", podium ${podium.join(' / ')}`);
 
-  // A wrong group link says so, without leaking anything.
-  await friend.goto(`${BASE}/grupo/ZZZZZZZZZZZZ`);
-  await friend.getByText('Ese enlace no corresponde a ningún grupo').waitFor();
-  log('wrong link: clear message');
+  // The final table on demand, then someone's palmarés.
+  await card.locator('.season-head').click();
+  await card.locator('.final-table').waitFor();
+  const champion = (await card.locator('.podium-step.gold a').first().innerText()).trim();
+  await card.locator('.podium-step.gold a').first().click();
+  await p.locator('.person-name').waitFor();
+  assert((await p.locator('.person-name').innerText()).trim() === champion, 'palmarés opens');
+  assert(
+    (await p.locator('.career').innerText()).includes(title),
+    'the career lists the tournament by name',
+  );
+  await p.screenshot({ path: `${OUT}/hall-02-palmares.png`, fullPage: true });
+  log(`palmarés of ${champion}: lists "${title}"`);
+  await p.getByRole('button', { name: 'Salón de la fama' }).click();
+  await p.waitForURL(/\/salon$/);
+
+  // ── a new tournament: named, with names from the hall as chips ──
+  await p.getByRole('button', { name: 'Nuevo torneo' }).click();
+  await p.locator('.name-suggestions').waitFor();
+  const chips = p.locator('.name-suggestions .chip-btn');
+  assert((await chips.count()) >= 4, 'the hall people are chips');
+  const chipNames = (await chips.allInnerTexts()).slice(0, 3);
+  for (const n of chipNames)
+    await p.locator('.name-suggestions').getByRole('button', { name: n, exact: true }).click();
+  assert(await chips.first().isDisabled(), 'a used name is greyed out');
+  assert((await p.getByLabel('Jugador 1').inputValue()) === chipNames[0], 'chips fill in order');
+  await p.getByLabel('Jugador 4').fill('Invitado');
+  const NAME = `Copa e2e ${Math.random().toString(36).slice(2, 6)}`;
+  await p.getByLabel('Nombre del torneo').fill('x'.repeat(45));
+  await p.getByRole('button', { name: 'Continuar' }).click();
+  assert(
+    (await p.locator('.form-error').innerText()).includes('nombre del torneo'),
+    'too long a name is refused',
+  );
+  await p.getByLabel('Nombre del torneo').fill(NAME);
+  await p.screenshot({ path: `${OUT}/hall-03-new.png`, fullPage: true });
+  await p.getByRole('button', { name: 'Continuar' }).click();
+  assert((await p.locator('.confirm-title').innerText()).includes(NAME), 'confirm shows the name');
+  await p.getByRole('button', { name: 'Crear torneo' }).click();
+  await p.getByRole('button', { name: 'Entrar al torneo' }).waitFor({ timeout: 15000 });
+  await p.getByRole('button', { name: 'Entrar al torneo' }).click();
+  await p.getByLabel('Tu nombre').fill('Invitado');
+  await p.getByRole('button', { name: /Entrar/ }).click();
+  await p.locator('.t-name').waitFor({ timeout: 10000 });
+  assert((await p.locator('.t-name').innerText()).trim() === NAME, 'the page shows its name');
+  log(`new tournament "${NAME}" with three names from chips`);
+
+  // While it is being played it is not in the public hall.
+  await p.goto(`${BASE}/salon`);
+  await p.locator('.season-card').first().waitFor();
+  assert((await p.locator('.season-card').count()) === cards, 'still the same tournaments');
+  assert(!(await p.locator('.hall').innerText()).includes(NAME), 'not in the hall yet');
+  log('the tournament being played stays out of the hall');
+
+  // ── a desktop: the page scrolls with the mouse wheel (it did not before) ──
+  const d = await mk({ viewport: { width: 1440, height: 700 } });
+  await d.goto(`${BASE}/salon`);
+  await d.locator('.season-card').first().waitFor();
+  await d.mouse.move(700, 500);
+  await d.mouse.wheel(0, 600);
+  await d.waitForTimeout(600);
+  const y = await d.evaluate(() => scrollY);
+  assert(y > 0, `the wheel scrolls the page (scrollY ${y})`);
+  await d.screenshot({ path: `${OUT}/hall-04-desktop.png` });
+  log(`desktop: wheel scrolls (${y}px)`);
 
   assert(errors.length === 0, `page errors: ${errors.join(' | ')}`);
   log('ALL CHECKS PASSED');

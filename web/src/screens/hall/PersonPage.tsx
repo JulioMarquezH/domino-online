@@ -1,23 +1,23 @@
 import { normalizeNameKey, type HallPerson, type HallView, type Rival } from '@domino/shared';
 import type { ReactNode } from 'react';
-import { groupPath, navigate, personPath, tournamentPath } from '../../net/router';
+import { hallPath, navigate, personPath, tournamentPath } from '../../net/router';
 import { BackIcon, TrophyIcon } from '../../ui/icons';
 import { monthYear, ordinal, pct, plural, signed } from './format';
 import { PersonBadge } from './PersonBadge';
 
-/** Someone's palmarés inside the group. */
+/** Someone's palmarés: every finished tournament they played. */
 export function PersonPage({ view, personKey }: { view: HallView; personKey: string }) {
   const key = normalizeNameKey(personKey);
   const index = view.people.findIndex((p) => p.key === key);
   const p = view.people[index];
-  const back = () => navigate(groupPath(view.group.id));
+  const back = () => navigate(hallPath);
 
   if (!p) {
     return (
       <div className="screen center-screen hall-state">
         <div className="card narrow-card">
           <p className="eyebrow">Palmarés</p>
-          <p>Esa persona todavía no ha jugado ningún partido en {view.group.name}.</p>
+          <p>Esa persona todavía no ha terminado ningún torneo.</p>
           <button type="button" className="btn primary" onClick={back}>
             Ver el salón de la fama
           </button>
@@ -36,7 +36,7 @@ export function PersonPage({ view, personKey }: { view: HallView; personKey: str
     <div className="screen hall person">
       <header className="hall-top">
         <button type="button" className="btn ghost small" onClick={back}>
-          <BackIcon size={18} /> {view.group.name}
+          <BackIcon size={18} /> Salón de la fama
         </button>
       </header>
 
@@ -119,29 +119,20 @@ export function PersonPage({ view, personKey }: { view: HallView; personKey: str
                       navigate(tournamentPath(pl.tournamentId));
                     }}
                   >
-                    <span className="career-n">#{pl.number}</span>
+                    <span className="career-n">{pl.label}</span>
                     <span className="career-when muted small">
                       {s ? monthYear(s.finishedAt ?? s.createdAt) : ''}
                     </span>
                     <span className="career-rank">
-                      {pl.finished ? (
-                        <>
-                          {pl.rank === 1 ? (
-                            <TrophyIcon size={16} />
-                          ) : pl.rank <= 3 ? (
-                            <i
-                              className={`medal ${pl.rank === 2 ? 'silver' : 'bronze'}`}
-                              aria-hidden="true"
-                            />
-                          ) : null}
-                          {pl.rank === 1 ? 'Campeón' : ordinal(pl.rank)}
-                        </>
-                      ) : (
-                        <span className="live-tag">
-                          <span className="live-dot" aria-hidden="true" /> En juego ·{' '}
-                          {ordinal(pl.rank)}
-                        </span>
-                      )}
+                      {pl.rank === 1 ? (
+                        <TrophyIcon size={16} />
+                      ) : pl.rank <= 3 ? (
+                        <i
+                          className={`medal ${pl.rank === 2 ? 'silver' : 'bronze'}`}
+                          aria-hidden="true"
+                        />
+                      ) : null}
+                      {pl.rank === 1 ? 'Campeón' : ordinal(pl.rank)}
                     </span>
                   </a>
                 </li>
@@ -154,14 +145,13 @@ export function PersonPage({ view, personKey }: { view: HallView; personKey: str
           <h2 id="p-mates">Con quién gana</h2>
           {p.bestMate && p.bestMate.pg > 0 && (
             <p className="mate-best">
-              Pareja ideal:{' '}
-              <PersonLink groupId={view.group.id} k={p.bestMate.key} name={p.bestMate.name} />
+              Pareja ideal: <PersonLink k={p.bestMate.key} name={p.bestMate.name} />
             </p>
           )}
           <ul className="bars">
             {p.mates.map((m) => (
               <li key={m.key}>
-                <PersonLink groupId={view.group.id} k={m.key} name={m.name} />
+                <PersonLink k={m.key} name={m.name} />
                 <Bar won={m.pg} total={m.pj} />
               </li>
             ))}
@@ -171,13 +161,13 @@ export function PersonPage({ view, personKey }: { view: HallView; personKey: str
         <section className="card" aria-labelledby="p-rivals">
           <h2 id="p-rivals">Contra quién</h2>
           <div className="rival-pair">
-            <RivalCard title="Su bestia negra" rival={p.nemesis} groupId={view.group.id} bad />
-            <RivalCard title="Su víctima favorita" rival={p.victim} groupId={view.group.id} />
+            <RivalCard title="Su bestia negra" rival={p.nemesis} bad />
+            <RivalCard title="Su víctima favorita" rival={p.victim} />
           </div>
           <ul className="bars">
             {p.rivals.map((r) => (
               <li key={r.key}>
-                <PersonLink groupId={view.group.id} k={r.key} name={r.name} />
+                <PersonLink k={r.key} name={r.name} />
                 <Bar won={r.wins} total={r.meetings} />
               </li>
             ))}
@@ -249,12 +239,10 @@ function Bar({ won, total }: { won: number; total: number }) {
 function RivalCard({
   title,
   rival,
-  groupId,
   bad = false,
 }: {
   title: string;
   rival: Rival | null;
-  groupId: string;
   bad?: boolean;
 }) {
   return (
@@ -263,7 +251,7 @@ function RivalCard({
       {rival ? (
         <>
           <p className="rival-name">
-            <PersonLink groupId={groupId} k={rival.key} name={rival.name} />
+            <PersonLink k={rival.key} name={rival.name} />
           </p>
           <p className="small">
             {bad
@@ -278,14 +266,14 @@ function RivalCard({
   );
 }
 
-function PersonLink({ groupId, k, name }: { groupId: string; k: string; name: string }) {
+function PersonLink({ k, name }: { k: string; name: string }) {
   return (
     <a
       className="person-link"
-      href={personPath(groupId, k)}
+      href={personPath(k)}
       onClick={(e) => {
         e.preventDefault();
-        navigate(personPath(groupId, k));
+        navigate(personPath(k));
       }}
     >
       {name}
@@ -300,12 +288,8 @@ function NextPrev({ view, index }: { view: HallView; index: number }) {
   if (!prev && !next) return null;
   return (
     <nav className="person-nav" aria-label="Otros jugadores">
-      {prev ? (
-        <PersonLink groupId={view.group.id} k={prev.key} name={`← ${prev.name}`} />
-      ) : (
-        <span />
-      )}
-      {next && <PersonLink groupId={view.group.id} k={next.key} name={`${next.name} →`} />}
+      {prev ? <PersonLink k={prev.key} name={`← ${prev.name}`} /> : <span />}
+      {next && <PersonLink k={next.key} name={`${next.name} →`} />}
     </nav>
   );
 }

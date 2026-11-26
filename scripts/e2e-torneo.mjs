@@ -130,8 +130,8 @@ try {
   await ana.page.goto(BASE);
   await ana.page.getByRole('button', { name: 'Torneo' }).click();
   await ana.page.waitForURL(/\/torneo\/nuevo$/);
-  // A first tournament on this device starts its group (its hall of fame).
-  await ana.page.getByLabel('Nombre del grupo').fill('Los de siempre');
+  // The name is optional; this one has one (it is what the hall of fame will show).
+  await ana.page.getByLabel('Nombre del torneo').fill('Copa e2e');
   const inputs = { nth: (i) => ana.page.getByLabel(`Jugador ${i + 1}`) };
   const typed = ['José', 'Beto', 'Caro', 'Dani'];
   for (const [i, n] of typed.entries()) await inputs.nth(i).fill(n);

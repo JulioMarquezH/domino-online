@@ -77,7 +77,7 @@ describe('migrations', () => {
     const rows = db.prepare('SELECT version, name FROM schema_migrations').all();
     expect(rows).toEqual([
       { version: 1, name: 'tournaments' },
-      { version: 2, name: 'groups' },
+      { version: 2, name: 'tournament names' },
     ]);
     expect(db.prepare('PRAGMA foreign_keys').get()).toEqual({ foreign_keys: 1 });
   });
@@ -242,7 +242,7 @@ describe('recording matches', () => {
     expect(t?.jornadas.map((j) => j.number)).toEqual([1, 2, 3, 4]);
     expect(t?.matches).toHaveLength(12);
     expect(store.summaries([ID, 'UNKNOWN12345'])).toEqual([
-      { id: ID, status: 'finished', played: 12, group: null },
+      { id: ID, status: 'finished', played: 12, name: null },
     ]);
   });
 

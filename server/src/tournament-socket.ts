@@ -70,7 +70,7 @@ export function attachTournamentHandlers(
 
   socket.on('tournament:create', (p, ack) => {
     const reply = safeAck<TournamentCreated>(ack);
-    reply(service.create(isRecord(p) ? p.names : null, ctx, isRecord(p) ? p.group : undefined));
+    reply(service.create(isRecord(p) ? p.names : null, ctx, isRecord(p) ? p.name : undefined));
   });
 
   socket.on('tournament:enter', (p, ack) => {
@@ -105,16 +105,8 @@ export function attachTournamentHandlers(
     announce(res.id);
   });
 
-  socket.on('group:get', (p, ack) => {
-    safeAck(ack)(service.hall(isRecord(p) ? p.id : null, ctx));
-  });
-
-  socket.on('group:list', (p, ack) => {
-    safeAck(ack)(service.groups(isRecord(p) ? p.ids : null, ctx));
-  });
-
-  socket.on('group:rename', (p, ack) => {
-    safeAck(ack)(service.renameGroup(isRecord(p) ? p.id : null, isRecord(p) ? p.name : null, ctx));
+  socket.on('hall:get', (ack) => {
+    safeAck(ack)(service.hall(ctx));
   });
 
   socket.on('tournament:list', (p, ack) => {

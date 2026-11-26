@@ -1,84 +1,58 @@
 import {
-  GROUP_NAME_MAX_LENGTH,
   LETTERS,
   NAME_MAX_LENGTH,
   TOURNAMENT_PLAYERS,
-  cleanGroupName,
+  TOURNAMENT_TITLE_MAX_LENGTH,
+  cleanTournamentName,
   normalizeNameKey,
   validateTournamentNames,
-  type GroupChoice,
-  type GroupRef,
-  type GroupSummary,
   type LetterAssignment,
 } from '@domino/shared';
 import { useEffect, useState, type FormEvent } from 'react';
-import { refreshKnownGroups } from '../net/groups';
+import { fetchHall } from '../net/hall';
 import { createTournament } from '../net/tournament';
-import { groupPath, navigate, tournamentPath, tournamentUrl } from '../net/router';
-import { storage } from '../net/storage';
+import { hallPath, navigate, tournamentPath, tournamentUrl } from '../net/router';
 import { useCopied } from '../ui/hooks';
 import { CheckIcon, LinkIcon } from '../ui/icons';
 
 type Step =
   | { kind: 'names' }
-  | { kind: 'confirm'; names: string[]; group: GroupChoice; groupName: string }
-  | { kind: 'reveal'; id: string; players: LetterAssignment[]; group: GroupRef | null };
+  | { kind: 'confirm'; names: string[]; title: string | null }
+  | { kind: 'reveal'; id: string; players: LetterAssignment[]; title: string | null };
 
 export function TournamentCreate() {
   const [step, setStep] = useState<Step>({ kind: 'names' });
   return (
     <div className="screen center-screen tournament-create">
       {step.kind === 'names' && (
-        <NamesStep
-          onNext={(names, group, groupName) =>
-            setStep({ kind: 'confirm', names, group, groupName })
-          }
-        />
+        <NamesStep onNext={(names, title) => setStep({ kind: 'confirm', names, title })} />
       )}
       {step.kind === 'confirm' && (
         <ConfirmStep
           names={step.names}
-          group={step.group}
-          groupName={step.groupName}
+          title={step.title}
           onBack={() => setStep({ kind: 'names' })}
-          onCreated={(id, players, group) => setStep({ kind: 'reveal', id, players, group })}
+          onCreated={(id, players, title) => setStep({ kind: 'reveal', id, players, title })}
         />
       )}
       {step.kind === 'reveal' && (
-        <RevealStep id={step.id} players={step.players} group={step.group} />
+        <RevealStep id={step.id} players={step.players} title={step.title} />
       )}
     </div>
   );
 }
 
-/** The group to preselect: the one in the link (from its hall), else the latest one used. */
-function initialGroup(): string {
-  const wanted = new URLSearchParams(window.location.search).get('grupo')?.toUpperCase();
-  const known = storage.getKnownGroups();
-  if (wanted && known.some((g) => g.id === wanted)) return wanted;
-  return known[0]?.id ?? 'new';
-}
-
-function NamesStep({
-  onNext,
-}: {
-  onNext: (names: string[], group: GroupChoice, groupName: string) => void;
-}) {
+function NamesStep({ onNext }: { onNext: (names: string[], title: string | null) => void }) {
   const [names, setNames] = useState<string[]>(() => Array(TOURNAMENT_PLAYERS).fill(''));
+  const [title, setTitle] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [groups, setGroups] = useState(() => storage.getKnownGroups());
-  const [people, setPeople] = useState<Record<string, GroupSummary['people']>>({});
-  const [groupId, setGroupId] = useState(initialGroup);
-  const [newGroup, setNewGroup] = useState('');
+  // People from the hall of fame, as chips: same spelling every time, so their palmarés adds up.
+  const [people, setPeople] = useState<{ key: string; name: string }[]>([]);
 
   useEffect(() => {
     let alive = true;
-    void refreshKnownGroups().then((items) => {
-      if (!alive) return;
-      setGroups(storage.getKnownGroups());
-      setPeople(Object.fromEntries(items.map((g) => [g.id, g.people])));
-      // The preselected group no longer exists: start a new one.
-      setGroupId((id) => (id === 'new' || items.some((g) => g.id === id) ? id : 'new'));
+    void fetchHall().then((r) => {
+      if (alive && r.ok) setPeople(r.view.people.map((p) => ({ key: p.key, name: p.name })));
     });
     return () => {
       alive = false;
@@ -86,7 +60,7 @@ function NamesStep({
   }, []);
 
   const used = new Set(names.map((n) => normalizeNameKey(n)).filter(Boolean));
-  const suggestions = groupId === 'new' ? [] : (people[groupId] ?? []);
+  const suggestions = people.slice(0, 16);
   const fill = (name: string) => {
     const i = names.findIndex((n) => n.trim() === '');
     if (i < 0) return;
@@ -96,22 +70,13 @@ function NamesStep({
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    let group: GroupChoice;
-    let groupName: string;
-    if (groupId === 'new') {
-      const clean = cleanGroupName(newGroup);
-      if (!clean) {
-        setError(`Ponle un nombre al grupo (máximo ${GROUP_NAME_MAX_LENGTH} caracteres).`);
-        return;
-      }
-      group = { newName: clean };
-      groupName = clean;
-    } else {
-      group = { id: groupId };
-      groupName = groups.find((g) => g.id === groupId)?.name ?? '';
+    const cleanTitle = title.trim() ? cleanTournamentName(title) : null;
+    if (title.trim() && !cleanTitle) {
+      setError(`El nombre del torneo puede tener hasta ${TOURNAMENT_TITLE_MAX_LENGTH} caracteres.`);
+      return;
     }
     const check = validateTournamentNames(names);
-    if (check.ok) return onNext(check.names, group, groupName);
+    if (check.ok) return onNext(check.names, cleanTitle);
     if (check.code === 'NAME_INVALID') {
       setError(
         `El nombre del jugador ${check.index + 1} debe tener entre 1 y ${NAME_MAX_LENGTH} caracteres.`,
@@ -134,60 +99,38 @@ function NamesStep({
         entrar.
       </p>
 
-      <div className="group-choice" role="group" aria-label="Grupo del torneo">
-        <span className="field-label">Grupo (su salón de la fama)</span>
-        <div className="group-options">
-          {groups.map((g) => (
+      <label className="field">
+        <span>Nombre del torneo (opcional)</span>
+        <input
+          value={title}
+          onChange={(e) => {
+            setTitle(e.target.value);
+            setError(null);
+          }}
+          maxLength={TOURNAMENT_TITLE_MAX_LENGTH + 5}
+          placeholder="Copa de diciembre"
+          autoComplete="off"
+          autoCapitalize="sentences"
+          enterKeyHint="next"
+        />
+      </label>
+
+      {suggestions.length > 0 && (
+        <div className="name-suggestions" aria-label="Jugadores del salón de la fama">
+          <span className="field-label">Toca para añadir</span>
+          {suggestions.map((p) => (
             <button
               type="button"
-              key={g.id}
-              className={`chip-btn ${groupId === g.id ? 'on' : ''}`}
-              aria-pressed={groupId === g.id}
-              onClick={() => setGroupId(g.id)}
+              key={p.key}
+              className="chip-btn"
+              disabled={used.has(p.key) || names.every((n) => n.trim() !== '')}
+              onClick={() => fill(p.name)}
             >
-              {g.name}
+              {p.name}
             </button>
           ))}
-          <button
-            type="button"
-            className={`chip-btn ${groupId === 'new' ? 'on' : ''}`}
-            aria-pressed={groupId === 'new'}
-            onClick={() => setGroupId('new')}
-          >
-            + Grupo nuevo
-          </button>
         </div>
-        {groupId === 'new' && (
-          <label className="field">
-            <span>Nombre del grupo</span>
-            <input
-              value={newGroup}
-              onChange={(e) => {
-                setNewGroup(e.target.value);
-                setError(null);
-              }}
-              maxLength={GROUP_NAME_MAX_LENGTH}
-              placeholder="Los de siempre"
-              autoComplete="off"
-            />
-          </label>
-        )}
-        {suggestions.length > 0 && (
-          <div className="name-suggestions" aria-label="Jugadores del grupo">
-            {suggestions.map((p) => (
-              <button
-                type="button"
-                key={p.key}
-                className="chip-btn"
-                disabled={used.has(p.key) || names.every((n) => n.trim() !== '')}
-                onClick={() => fill(p.name)}
-              >
-                {p.name}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
+      )}
 
       {names.map((n, i) => (
         <label className="field" key={i}>
@@ -223,16 +166,14 @@ function NamesStep({
 
 function ConfirmStep({
   names,
-  group,
-  groupName,
+  title,
   onBack,
   onCreated,
 }: {
   names: string[];
-  group: GroupChoice;
-  groupName: string;
+  title: string | null;
   onBack: () => void;
-  onCreated: (id: string, players: LetterAssignment[], group: GroupRef | null) => void;
+  onCreated: (id: string, players: LetterAssignment[], title: string | null) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -240,14 +181,14 @@ function ConfirmStep({
   const create = async () => {
     setBusy(true);
     setError(null);
-    const res = await createTournament(names, group);
-    if (res.ok) return onCreated(res.id, res.players, res.group);
+    const res = await createTournament(names, title ?? undefined);
+    if (res.ok) return onCreated(res.id, res.players, res.name);
     setBusy(false);
     setError(
       res.code === 'RATE_LIMITED'
         ? 'Has creado muchos torneos seguidos. Espera un rato y vuelve a intentarlo.'
-        : res.code === 'GROUP_NOT_FOUND'
-          ? 'Ese grupo ya no existe. Vuelve atrás y elige otro.'
+        : res.code === 'TOURNAMENT_NAME_INVALID'
+          ? 'Ese nombre de torneo no vale. Vuelve atrás y corrígelo.'
           : 'No pudimos crear el torneo. Revisa tu conexión e inténtalo de nuevo.',
     );
   };
@@ -256,6 +197,12 @@ function ConfirmStep({
     <div className="card narrow-card" role="group" aria-label="Confirmar nombres">
       <p className="eyebrow">Confirma</p>
       <h1 className="title">¿Están bien escritos?</h1>
+      {title && (
+        <p className="confirm-title">
+          <span className="muted small">Torneo</span>
+          <strong>{title}</strong>
+        </p>
+      )}
       <ul className="confirm-names">
         {names.map((n, i) => (
           <li key={i}>
@@ -264,11 +211,10 @@ function ConfirmStep({
           </li>
         ))}
       </ul>
-      <p className="muted small">
-        Grupo: <strong>{groupName}</strong>
-        {'newName' in group && ' (nuevo)'}
+      <p className="notice-lock">
+        Estos nombres no se pueden cambiar después. Cuando termine, el torneo saldrá en el salón de
+        la fama, que puede ver cualquiera.
       </p>
-      <p className="notice-lock">Estos nombres no se pueden cambiar después.</p>
       {error && (
         <p className="form-error" role="alert">
           {error}
@@ -290,11 +236,11 @@ const prefersReducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)'
 function RevealStep({
   id,
   players,
-  group,
+  title,
 }: {
   id: string;
   players: LetterAssignment[];
-  group: GroupRef | null;
+  title: string | null;
 }) {
   const [revealed, setRevealed] = useState(() => (prefersReducedMotion() ? players.length : 0));
   const [spin, setSpin] = useState(0);
@@ -316,7 +262,7 @@ function RevealStep({
   const url = tournamentUrl(id);
   return (
     <div className="card narrow-card reveal-card">
-      <p className="eyebrow">El sorteo de letras</p>
+      <p className="eyebrow">{title ?? 'El sorteo de letras'}</p>
       <h1 className="title">{done ? 'Letras asignadas' : 'Sorteando…'}</h1>
       <ul className="reveal-list" aria-live="polite">
         {players.map((p, i) => {
@@ -355,15 +301,9 @@ function RevealStep({
               Entrar al torneo
             </button>
           </div>
-          {group && (
-            <button
-              type="button"
-              className="btn ghost small"
-              onClick={() => navigate(groupPath(group.id))}
-            >
-              Salón de la fama de {group.name}
-            </button>
-          )}
+          <button type="button" className="btn ghost small" onClick={() => navigate(hallPath)}>
+            Salón de la fama
+          </button>
         </div>
       )}
     </div>

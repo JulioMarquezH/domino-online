@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildHallOfFame,
-  cleanGroupName,
+  cleanTournamentName,
   type HallMatchInput,
   type HallTournamentInput,
   type Pairing,
 } from '../src';
-
-const GROUP = { id: 'G', name: 'Los de siempre', createdAt: '2026-01-01T00:00:00Z' };
 
 let clock = 0;
 /** A match where pair 1 (or 2) wins `a`-`b`. */
@@ -51,6 +49,7 @@ function first(): HallTournamentInput {
   ];
   return {
     id: 'T1',
+    name: null,
     createdAt: '2026-02-01T00:00:00Z',
     finishedAt: '2026-02-02T00:00:00Z',
     status: 'finished',
@@ -64,13 +63,17 @@ function first(): HallTournamentInput {
   };
 }
 
-/** Tournament 2 (in progress): same people, other letters, "jesus" written without the accent. */
-function second(): HallTournamentInput {
+/**
+ * Tournament 2, "Copa de marzo" (ended early by an admin): same people, other letters, "jesus"
+ * written without the accent.
+ */
+function second(status: 'active' | 'finished' = 'finished'): HallTournamentInput {
   return {
     id: 'T2',
+    name: 'Copa de marzo',
     createdAt: '2026-03-01T00:00:00Z',
-    finishedAt: null,
-    status: 'active',
+    finishedAt: status === 'finished' ? '2026-03-02T00:00:00Z' : null,
+    status,
     players: [
       { letter: 'A', name: 'jesus' },
       { letter: 'B', name: 'Stephan' },
@@ -83,22 +86,16 @@ function second(): HallTournamentInput {
 }
 
 describe('hall of fame', () => {
-  it('counts titles only from finished tournaments and careers from every counted match', () => {
-    const hall = buildHallOfFame(GROUP, [second(), first()]);
-    expect(hall.totals).toEqual({
-      tournaments: 2,
-      finished: 1,
-      matches: 13,
-      zapateros: 2,
-      people: 4,
-    });
-    // Newest first, numbered by creation order.
-    expect(hall.seasons.map((s) => [s.id, s.number, s.status])).toEqual([
-      ['T2', 2, 'active'],
-      ['T1', 1, 'finished'],
+  it('shows every finished tournament with its name and counts every match of them', () => {
+    const hall = buildHallOfFame([second(), first()]);
+    expect(hall.totals).toEqual({ tournaments: 2, matches: 13, zapateros: 2, people: 4 });
+    // Newest first, numbered by creation order; no name shows as "Torneo #n".
+    expect(hall.seasons.map((s) => [s.id, s.number, s.label])).toEqual([
+      ['T2', 2, 'Copa de marzo'],
+      ['T1', 1, 'Torneo #1'],
     ]);
     expect(hall.seasons[1]?.champions).toEqual(['julio']);
-    expect(hall.seasons[0]?.champions).toEqual([]);
+    expect(hall.seasons[0]?.champions.sort()).toEqual(['jesus', 'stephan']);
 
     const julio = hall.people.find((p) => p.key === 'julio');
     expect(julio).toMatchObject({ titles: 1, tournaments: 2, pj: 13, pg: 11, zap: 1 });
@@ -106,17 +103,28 @@ describe('hall of fame', () => {
     expect(julio?.longestStreak).toBe(8);
     expect(julio?.currentStreak).toBe(-1);
     expect(julio?.form.at(-1)).toBe(false);
-    // Placements: newest first, the live one marked unfinished.
-    expect(julio?.placements.map((p) => [p.number, p.finished])).toEqual([
-      [2, false],
-      [1, true],
+    // Placements: newest first, with the tournament's name.
+    expect(julio?.placements.map((p) => [p.number, p.label])).toEqual([
+      [2, 'Copa de marzo'],
+      [1, 'Torneo #1'],
     ]);
-    // The champion ranks first in the historical table.
-    expect(hall.people[0]?.key).toBe('julio');
+    // Ranking: titles first, then podiums. Jesús and Julio have a title each; Jesús was also
+    // second in tournament 1.
+    expect(hall.people.slice(0, 2).map((p) => [p.key, p.titles, p.seconds])).toEqual([
+      ['jesus', 1, 1],
+      ['julio', 1, 0],
+    ]);
+  });
+
+  it('keeps a tournament still being played out of the public hall', () => {
+    const hall = buildHallOfFame([first(), second('active')]);
+    expect(hall.seasons.map((s) => s.id)).toEqual(['T1']);
+    expect(hall.totals.matches).toBe(12);
+    expect(hall.people.find((p) => p.key === 'julio')?.pj).toBe(12);
   });
 
   it('is the same person whatever the accents or capitals, shown with the latest spelling', () => {
-    const hall = buildHallOfFame(GROUP, [first(), second()]);
+    const hall = buildHallOfFame([first(), second()]);
     const jesus = hall.people.filter((p) => p.key === 'jesus');
     expect(jesus).toHaveLength(1);
     expect(jesus[0]?.name).toBe('jesus');
@@ -124,7 +132,7 @@ describe('hall of fame', () => {
   });
 
   it('finds the best partner, the bestia negra and the favourite victim', () => {
-    const hall = buildHallOfFame(GROUP, [first()]);
+    const hall = buildHallOfFame([first()]);
     const oscar = hall.people.find((p) => p.key === 'oscar');
     // Oscar won 3 of 4 with Julio (AB-CD in jornadas 1, 3, 4).
     expect(oscar?.bestMate).toMatchObject({ key: 'julio', pj: 4, pg: 3 });
@@ -138,6 +146,7 @@ describe('hall of fame', () => {
   it('gives a tied first place a title each and the last place the spoon', () => {
     const tie: HallTournamentInput = {
       id: 'T3',
+      name: null,
       createdAt: '2026-04-01T00:00:00Z',
       finishedAt: '2026-04-02T00:00:00Z',
       status: 'finished',
@@ -150,7 +159,7 @@ describe('hall of fame', () => {
       // A+B win twice with the same scores: A and B tie on everything.
       matches: [m(1, 1, 'AB-CD', 100, 50), m(1, 2, 'AB-CD', 100, 50)],
     };
-    const hall = buildHallOfFame(GROUP, [tie]);
+    const hall = buildHallOfFame([tie]);
     expect(hall.seasons[0]?.champions.sort()).toEqual(['ana', 'beto']);
     expect(
       hall.people
@@ -169,11 +178,11 @@ describe('hall of fame', () => {
   });
 
   it('keeps records: the worst beating, the golden pair, the most zapateado', () => {
-    const hall = buildHallOfFame(GROUP, [first(), second()]);
+    const hall = buildHallOfFame([first(), second()]);
     const beating = hall.records.find((r) => r.id === 'beating');
     // 105-0 in tournament 1 came first; 100-0 later does not beat it.
     expect(beating).toMatchObject({ value: '105-0', holders: ['julio', 'jesus'] });
-    expect(beating?.detail).toBe('a Oscar y Stephan · torneo #1');
+    expect(beating?.detail).toBe('a Oscar y Stephan · Torneo #1');
     // Oscar took the 105-0 in tournament 1 and the 100-0 in tournament 2.
     expect(hall.records.find((r) => r.id === 'zapped')).toMatchObject({
       holders: ['oscar'],
@@ -181,18 +190,18 @@ describe('hall of fame', () => {
     });
   });
 
-  it('a tournament nobody played yet adds nobody to the hall', () => {
+  it('a tournament ended before anyone played adds nobody to the hall', () => {
     const empty: HallTournamentInput = { ...second(), id: 'T4', matches: [] };
-    const hall = buildHallOfFame(GROUP, [empty]);
+    const hall = buildHallOfFame([empty]);
     expect(hall.people).toEqual([]);
     expect(hall.records).toEqual([]);
     expect(hall.seasons).toHaveLength(1);
   });
 
-  it('cleans group names', () => {
-    expect(cleanGroupName('  Los   de siempre ')).toBe('Los de siempre');
-    expect(cleanGroupName('')).toBeNull();
-    expect(cleanGroupName('x'.repeat(31))).toBeNull();
-    expect(cleanGroupName(7)).toBeNull();
+  it('cleans tournament names', () => {
+    expect(cleanTournamentName('  Copa   de noviembre ')).toBe('Copa de noviembre');
+    expect(cleanTournamentName('')).toBeNull();
+    expect(cleanTournamentName('x'.repeat(41))).toBeNull();
+    expect(cleanTournamentName(7)).toBeNull();
   });
 });

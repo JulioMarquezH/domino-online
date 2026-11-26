@@ -1,5 +1,4 @@
 import {
-  GROUP_NAME_MAX_LENGTH,
   formatAvg,
   formatPts,
   type HallPerson,
@@ -7,9 +6,8 @@ import {
   type HallSeason,
   type HallView,
 } from '@domino/shared';
-import { useState, type FormEvent } from 'react';
-import { renameGroup } from '../../net/groups';
-import { groupUrl, navigate, personPath, tournamentPath } from '../../net/router';
+import { useState, type MouseEvent } from 'react';
+import { hallUrl, navigate, personPath, tournamentPath } from '../../net/router';
 import { useCopied } from '../../ui/hooks';
 import {
   BackIcon,
@@ -17,19 +15,22 @@ import {
   ChevronIcon,
   LaurelIcon,
   LinkIcon,
-  PencilIcon,
   PlusIcon,
   TrophyIcon,
 } from '../../ui/icons';
 import { monthYear, ordinal, pct, plural, signed } from './format';
 import { PersonBadge } from './PersonBadge';
 
-export function HallOfFame({ view, onRenamed }: { view: HallView; onRenamed: () => void }) {
+/** In-app link: a real <a> (opens in a new tab with a long press) that navigates without reload. */
+const go = (path: string) => (e: MouseEvent) => {
+  e.preventDefault();
+  navigate(path);
+};
+
+export function HallOfFame({ view }: { view: HallView }) {
   const [copied, copy] = useCopied();
   const nameOf = (key: string) => view.people.find((p) => p.key === key)?.name ?? key;
-  const finished = view.seasons.filter((s) => s.status === 'finished');
-  const live = view.seasons.filter((s) => s.status === 'active' && s.played > 0);
-  const reigning = finished[0];
+  const reigning = view.seasons[0];
   const t = view.totals;
 
   return (
@@ -38,22 +39,18 @@ export function HallOfFame({ view, onRenamed }: { view: HallView; onRenamed: () 
         <button type="button" className="btn ghost small" onClick={() => navigate('/')}>
           <BackIcon size={18} /> Inicio
         </button>
-        <button
-          type="button"
-          className="btn secondary small"
-          onClick={() => copy(groupUrl(view.group.id))}
-        >
+        <button type="button" className="btn secondary small" onClick={() => copy(hallUrl())}>
           {copied ? <CheckIcon size={18} /> : <LinkIcon size={18} />}
-          {copied ? 'Enlace copiado' : 'Invitar al grupo'}
+          {copied ? 'Enlace copiado' : 'Compartir'}
         </button>
       </header>
 
       <section className="hall-hero">
         <p className="eyebrow">
-          <LaurelIcon size={16} /> Salón de la fama
+          <LaurelIcon size={16} /> Dominó
         </p>
-        <GroupName id={view.group.id} name={view.group.name} onRenamed={onRenamed} />
-        <ul className="hall-totals" aria-label="Totales del grupo">
+        <h1 className="hall-name">Salón de la fama</h1>
+        <ul className="hall-totals" aria-label="Totales">
           <li>
             <strong>{t.tournaments}</strong> {t.tournaments === 1 ? 'torneo' : 'torneos'}
           </li>
@@ -69,41 +66,38 @@ export function HallOfFame({ view, onRenamed }: { view: HallView; onRenamed: () 
         </ul>
       </section>
 
-      {view.people.length === 0 ? (
+      {view.seasons.length === 0 ? (
         <section className="card hall-empty">
           <TrophyIcon size={40} />
           <h2>Aquí se escribe la historia</h2>
           <p className="muted">
-            Cuando termine el primer partido de un torneo del grupo, aparecerán aquí los campeones,
-            el ranking y los récords.
+            Cuando termine el primer torneo, aquí saldrán su nombre, quiénes jugaron, el podio, el
+            ranking y los récords.
           </p>
-          <NewTournamentButton groupId={view.group.id} />
+          <NewTournamentButton />
         </section>
       ) : (
         <>
-          {reigning && <Reigning season={reigning} view={view} nameOf={nameOf} />}
+          {reigning && <Reigning season={reigning} nameOf={nameOf} />}
 
           <main className="hall-grid">
+            <section className="hall-showcase" aria-labelledby="h-cases">
+              <h2 id="h-cases" className="hall-h2">
+                Torneos
+              </h2>
+              {view.seasons.map((s) => (
+                <SeasonCard key={s.id} season={s} nameOf={nameOf} />
+              ))}
+              <NewTournamentButton />
+            </section>
+
             <section className="card hall-ranking" aria-labelledby="h-rank">
               <h2 id="h-rank">Ranking histórico</h2>
               <Ranking view={view} />
               <p className="hall-foot muted small">
-                Ordena por títulos, luego podios, luego % de victorias. Los títulos solo cuentan
-                torneos terminados; los partidos cuentan todos.
+                Ordena por títulos, luego podios, luego % de victorias. Solo cuentan los torneos
+                terminados.
               </p>
-            </section>
-
-            <section className="hall-showcase" aria-labelledby="h-cases">
-              <h2 id="h-cases" className="hall-h2">
-                Vitrina
-              </h2>
-              {live.map((s) => (
-                <LiveSeason key={s.id} season={s} />
-              ))}
-              {finished.map((s) => (
-                <SeasonCard key={s.id} season={s} groupId={view.group.id} nameOf={nameOf} />
-              ))}
-              <NewTournamentButton groupId={view.group.id} />
             </section>
 
             {view.records.length > 0 && (
@@ -113,7 +107,7 @@ export function HallOfFame({ view, onRenamed }: { view: HallView; onRenamed: () 
                 </h2>
                 <div className="records-grid">
                   {view.records.map((r) => (
-                    <RecordCard key={r.id} record={r} view={view} nameOf={nameOf} />
+                    <RecordCard key={r.id} record={r} nameOf={nameOf} />
                   ))}
                 </div>
               </section>
@@ -125,103 +119,20 @@ export function HallOfFame({ view, onRenamed }: { view: HallView; onRenamed: () 
   );
 }
 
-function NewTournamentButton({ groupId }: { groupId: string }) {
+function NewTournamentButton() {
   return (
     <button
       type="button"
       className="btn secondary hall-new"
-      onClick={() => navigate(`/torneo/nuevo?grupo=${groupId}`)}
+      onClick={() => navigate('/torneo/nuevo')}
     >
-      <PlusIcon size={18} /> Nuevo torneo del grupo
+      <PlusIcon size={18} /> Nuevo torneo
     </button>
   );
 }
 
-function GroupName({ id, name, onRenamed }: { id: string; name: string; onRenamed: () => void }) {
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(name);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const save = async (e: FormEvent) => {
-    e.preventDefault();
-    if (value.trim() === name) {
-      setEditing(false);
-      return;
-    }
-    setBusy(true);
-    const res = await renameGroup(id, value);
-    setBusy(false);
-    if (res.ok) {
-      setEditing(false);
-      onRenamed();
-    } else {
-      setError(
-        res.code === 'GROUP_NAME_INVALID'
-          ? `Entre 1 y ${GROUP_NAME_MAX_LENGTH} caracteres.`
-          : 'No se pudo guardar. Inténtalo de nuevo.',
-      );
-    }
-  };
-
-  if (!editing) {
-    return (
-      <h1 className="hall-name">
-        {name}
-        <button
-          type="button"
-          className="icon-btn ghost-icon"
-          onClick={() => {
-            setValue(name);
-            setError(null);
-            setEditing(true);
-          }}
-          aria-label="Cambiar el nombre del grupo"
-          title="Cambiar el nombre"
-        >
-          <PencilIcon size={18} />
-        </button>
-      </h1>
-    );
-  }
-  return (
-    <form className="hall-rename" onSubmit={save}>
-      <input
-        value={value}
-        onChange={(e) => {
-          setValue(e.target.value);
-          setError(null);
-        }}
-        maxLength={GROUP_NAME_MAX_LENGTH}
-        autoFocus
-        aria-label="Nombre del grupo"
-        enterKeyHint="done"
-      />
-      <button type="submit" className="btn primary small" disabled={busy}>
-        Guardar
-      </button>
-      <button type="button" className="btn ghost small" onClick={() => setEditing(false)}>
-        Cancelar
-      </button>
-      {error && (
-        <p className="form-error" role="alert">
-          {error}
-        </p>
-      )}
-    </form>
-  );
-}
-
 /** The latest champion, front and centre. */
-function Reigning({
-  season,
-  view,
-  nameOf,
-}: {
-  season: HallSeason;
-  view: HallView;
-  nameOf: (key: string) => string;
-}) {
+function Reigning({ season, nameOf }: { season: HallSeason; nameOf: (key: string) => string }) {
   const champs = season.champions;
   const row = season.standings.find((r) => r.key === champs[0]);
   const tied = champs.length > 1;
@@ -236,20 +147,14 @@ function Reigning({
           {champs.map((k, i) => (
             <span key={k}>
               {i > 0 && <span className="muted"> · </span>}
-              <a
-                href={personPath(view.group.id, k)}
-                onClick={(e) => {
-                  e.preventDefault();
-                  navigate(personPath(view.group.id, k));
-                }}
-              >
+              <a href={personPath(k)} onClick={go(personPath(k))}>
                 {nameOf(k)}
               </a>
             </span>
           ))}
         </p>
         <p className="muted small">
-          Torneo #{season.number} · {monthYear(season.finishedAt ?? season.createdAt)}
+          {season.label} · {monthYear(season.finishedAt ?? season.createdAt)}
           {row && ` · ${formatPts(row.pts)} pts · Avg ${formatAvg(row.avg)}`}
         </p>
       </div>
@@ -258,7 +163,7 @@ function Reigning({
 }
 
 function Ranking({ view }: { view: HallView }) {
-  const go = (p: HallPerson) => navigate(personPath(view.group.id, p.key));
+  const open = (p: HallPerson) => navigate(personPath(p.key));
   return (
     <div className="rank-wrap">
       <table className="rank-table">
@@ -299,12 +204,12 @@ function Ranking({ view }: { view: HallView }) {
             <tr
               key={p.key}
               className={`rank-row pos-${i + 1}`}
-              onClick={() => go(p)}
+              onClick={() => open(p)}
               tabIndex={0}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
                   e.preventDefault();
-                  go(p);
+                  open(p);
                 }
               }}
               aria-label={`${p.name}: ${plural(p.titles, 'título', 'títulos')}, ${pct(p.winRate)} de victorias`}
@@ -335,20 +240,15 @@ function Ranking({ view }: { view: HallView }) {
   );
 }
 
-function SeasonCard({
-  season,
-  groupId,
-  nameOf,
-}: {
-  season: HallSeason;
-  groupId: string;
-  nameOf: (key: string) => string;
-}) {
+/** One finished tournament: its name, who played and the podium; the final table on demand. */
+function SeasonCard({ season, nameOf }: { season: HallSeason; nameOf: (key: string) => string }) {
   const [open, setOpen] = useState(false);
-  const podium = (rank: number) =>
-    season.standings.filter((r) => r.rank === rank).map((r) => nameOf(r.key));
-  const second = podium(2);
-  const third = podium(3);
+  const at = (rank: number) => season.standings.filter((r) => r.rank === rank);
+  const steps = [
+    { rank: 1, cls: 'gold', rows: at(1) },
+    { rank: 2, cls: 'silver', rows: at(2) },
+    { rank: 3, cls: 'bronze', rows: at(3) },
+  ].filter((s) => s.rows.length > 0);
   return (
     <article className={`season-card ${open ? 'is-open' : ''}`}>
       <button
@@ -357,44 +257,60 @@ function SeasonCard({
         onClick={() => setOpen(!open)}
         aria-expanded={open}
       >
-        <span className="season-number" aria-label={`Torneo número ${season.number}`}>
+        <span className="season-number" aria-hidden="true">
           #{season.number}
         </span>
         <span className="season-main">
-          <span className="season-champ">
-            <TrophyIcon size={18} />
-            {season.champions.map(nameOf).join(' · ')}
+          <span className="season-title">{season.label}</span>
+          <span className="season-meta muted small">
+            {monthYear(season.finishedAt ?? season.createdAt)} ·{' '}
+            {plural(season.played, 'partido', 'partidos')}
           </span>
-          <span className="season-podium">
-            {second.length > 0 && (
-              <span>
-                <i className="medal silver" aria-hidden="true" />
-                {second.join(' · ')}
-              </span>
-            )}
-            {third.length > 0 && (
-              <span>
-                <i className="medal bronze" aria-hidden="true" />
-                {third.join(' · ')}
-              </span>
-            )}
-          </span>
-        </span>
-        <span className="season-date muted small">
-          {monthYear(season.finishedAt ?? season.createdAt)}
         </span>
         <ChevronIcon size={18} className="season-chev" />
       </button>
+
+      <ol className="season-podium" aria-label="Podio">
+        {steps.map((s) => (
+          <li key={s.rank} className={`podium-step ${s.cls}`}>
+            <span className="podium-mark" aria-hidden="true">
+              {s.rank === 1 ? <TrophyIcon size={16} /> : <i className={`medal ${s.cls}`} />}
+            </span>
+            <span className="sr-only">{ordinal(s.rank)}:</span>
+            {s.rows.map((r, i) => (
+              <span key={r.key}>
+                {i > 0 && ' · '}
+                <a href={personPath(r.key)} onClick={go(personPath(r.key))}>
+                  {nameOf(r.key)}
+                </a>
+              </span>
+            ))}
+          </li>
+        ))}
+      </ol>
+
+      <p className="season-players">
+        <span className="muted small">Jugaron</span>
+        {season.standings.map((r) => (
+          <a
+            key={r.key}
+            className="season-player"
+            href={personPath(r.key)}
+            onClick={go(personPath(r.key))}
+          >
+            <PersonBadge name={nameOf(r.key)} personKey={r.key} size="sm" />
+            {nameOf(r.key)}
+          </a>
+        ))}
+      </p>
+
       {open && (
         <div className="season-body">
-          <FinalTable season={season} groupId={groupId} />
+          <FinalTable season={season} />
           <a
             className="btn ghost small"
             href={tournamentPath(season.id)}
-            onClick={(e) => {
-              e.preventDefault();
-              navigate(tournamentPath(season.id));
-            }}
+            onClick={go(tournamentPath(season.id))}
           >
             Ver el torneo completo
           </a>
@@ -404,7 +320,7 @@ function SeasonCard({
   );
 }
 
-function FinalTable({ season, groupId }: { season: HallSeason; groupId: string }) {
+function FinalTable({ season }: { season: HallSeason }) {
   return (
     <table className="final-table">
       <thead>
@@ -427,13 +343,7 @@ function FinalTable({ season, groupId }: { season: HallSeason; groupId: string }
           <tr key={r.key}>
             <td>{ordinal(r.rank)}</td>
             <td className="c-name">
-              <a
-                href={personPath(groupId, r.key)}
-                onClick={(e) => {
-                  e.preventDefault();
-                  navigate(personPath(groupId, r.key));
-                }}
-              >
+              <a href={personPath(r.key)} onClick={go(personPath(r.key))}>
                 {r.name}
               </a>
             </td>
@@ -451,46 +361,7 @@ function FinalTable({ season, groupId }: { season: HallSeason; groupId: string }
   );
 }
 
-function LiveSeason({ season }: { season: HallSeason }) {
-  const leaders = season.standings.filter((r) => r.rank === 1);
-  return (
-    <article className="season-card live">
-      <a
-        className="season-head"
-        href={tournamentPath(season.id)}
-        onClick={(e) => {
-          e.preventDefault();
-          navigate(tournamentPath(season.id));
-        }}
-      >
-        <span className="season-number">#{season.number}</span>
-        <span className="season-main">
-          <span className="live-tag">
-            <span className="live-dot" aria-hidden="true" /> En juego
-          </span>
-          <span className="season-podium">
-            Va primero{leaders.length > 1 ? 's' : ''}:{' '}
-            <strong>{leaders.map((r) => r.name).join(' · ')}</strong>
-          </span>
-          <span className="live-bar" aria-label={`${season.played} de 12 partidos`}>
-            <span style={{ width: `${(season.played / 12) * 100}%` }} />
-          </span>
-        </span>
-        <span className="season-date muted small">{season.played}/12</span>
-      </a>
-    </article>
-  );
-}
-
-function RecordCard({
-  record,
-  view,
-  nameOf,
-}: {
-  record: HallRecord;
-  view: HallView;
-  nameOf: (key: string) => string;
-}) {
+function RecordCard({ record, nameOf }: { record: HallRecord; nameOf: (key: string) => string }) {
   return (
     <article className={`record-card rec-${record.id}`}>
       <p className="record-title">{record.title}</p>
@@ -499,13 +370,7 @@ function RecordCard({
         {record.holders.map((k, i) => (
           <span key={k}>
             {i > 0 && (record.id === 'duo' || record.id === 'beating' ? ' y ' : ' · ')}
-            <a
-              href={personPath(view.group.id, k)}
-              onClick={(e) => {
-                e.preventDefault();
-                navigate(personPath(view.group.id, k));
-              }}
-            >
+            <a href={personPath(k)} onClick={go(personPath(k))}>
               {nameOf(k)}
             </a>
           </span>

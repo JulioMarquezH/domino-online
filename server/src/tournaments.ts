@@ -1,7 +1,6 @@
 import {
   buildHallOfFame,
-  cleanGroupName,
-  isRecord,
+  cleanTournamentName,
   championsOf,
   computeStandings,
   isValidTournamentId,
@@ -14,8 +13,6 @@ import {
   pairingPairs,
   validateTournamentNames,
   type Ack,
-  type GroupRef,
-  type GroupSummary,
   type HallView,
   type Letter,
   type LetterAssignment,
@@ -114,37 +111,21 @@ export class TournamentService {
 
   // ───────────────────────────── create / enter ─────────────────────────────
 
-  create(rawNames: unknown, ctx: ClientCtx, rawGroup?: unknown): Ack<TournamentCreated> {
+  create(rawNames: unknown, ctx: ClientCtx, rawName?: unknown): Ack<TournamentCreated> {
     const wait = this.creates.hit(ctx.ip);
     if (wait > 0) return { ok: false, code: 'RATE_LIMITED', retryAfterMs: wait };
     const names = validateTournamentNames(rawNames);
     if (!names.ok) return { ok: false, code: names.code };
-    // The group: an existing one (its ID proves you belong to it) or a new one named here.
-    let group: { id: string } | { newId: string; name: string } | null = null;
-    let ref: GroupRef | null = null;
-    if (isRecord(rawGroup) && 'newName' in rawGroup) {
-      const name = cleanGroupName(rawGroup.newName);
-      if (!name) return { ok: false, code: 'GROUP_NAME_INVALID' };
-      let newId = newTournamentId();
-      while (this.store.groupExists(newId)) newId = newTournamentId();
-      group = { newId, name };
-      ref = { id: newId, name };
-    } else if (isRecord(rawGroup) && 'id' in rawGroup) {
-      const id = typeof rawGroup.id === 'string' ? normalizeTournamentId(rawGroup.id) : '';
-      const stored = isValidTournamentId(id) ? this.store.loadGroup(id) : null;
-      if (!stored) {
-        this.recordFailure(ctx);
-        return { ok: false, code: 'GROUP_NOT_FOUND' };
-      }
-      group = { id };
-      ref = { id, name: stored.name };
-    }
+    // The name is optional; when given it must be a sensible one (it is shown publicly).
+    const hasName = typeof rawName === 'string' && rawName.trim() !== '';
+    const name = hasName ? cleanTournamentName(rawName) : null;
+    if (hasName && !name) return { ok: false, code: 'TOURNAMENT_NAME_INVALID' };
     const players = assignLetters(names.names, this.options.rng);
     try {
       let id = newTournamentId();
       while (this.store.exists(id)) id = newTournamentId();
-      this.store.create(id, this.options.target, players, group);
-      return { ok: true, id, players, group: ref };
+      this.store.create(id, this.options.target, players, name);
+      return { ok: true, id, players, name };
     } catch (error) {
       console.error('[domino] could not create a tournament', error);
       return { ok: false, code: 'FAILED' };
@@ -226,30 +207,24 @@ export class TournamentService {
     return { ok: true, items };
   }
 
-  // ───────────────────────────── groups ─────────────────────────────
+  // ───────────────────────────── hall of fame ─────────────────────────────
 
-  /** The hall of fame of a group. The ID is the group's only secret: wrong ones count as failures. */
-  hall(rawId: unknown, ctx: ClientCtx): Ack<{ view: HallView }> {
+  /** The public hall of fame: every finished tournament (still rate-limited like any read). */
+  hall(ctx: ClientCtx): Ack<{ view: HallView }> {
     const limited = this.limited(ctx);
-    const id = typeof rawId === 'string' ? normalizeTournamentId(rawId) : '';
-    const group = isValidTournamentId(id) ? this.store.loadGroup(id) : null;
-    if (!group) {
-      if (limited) return limited;
-      this.recordFailure(ctx);
-      return { ok: false, code: 'NOT_FOUND' };
-    }
-    return { ok: true, view: this.buildHall(group) };
+    if (limited) return limited;
+    return { ok: true, view: this.buildHall() };
   }
 
-  buildHall(group: { id: string; name: string; createdAt: string }): HallView {
+  buildHall(): HallView {
     const tournaments = this.store
-      .groupTournamentIds(group.id)
+      .finishedIds()
       .map((id) => this.store.load(id))
       .filter((t): t is StoredTournament => t !== null);
     return buildHallOfFame(
-      group,
       tournaments.map((t) => ({
         id: t.id,
+        name: t.name,
         createdAt: t.createdAt,
         finishedAt: t.finishedAt,
         status: t.status,
@@ -257,56 +232,6 @@ export class TournamentService {
         matches: t.matches,
       })),
     );
-  }
-
-  /** Group IDs a device remembers → those that exist, with who plays in them. */
-  groups(ids: unknown, ctx: ClientCtx): Ack<{ items: GroupSummary[] }> {
-    const limited = this.limited(ctx);
-    if (limited) return limited;
-    if (!Array.isArray(ids)) return { ok: false, code: 'INVALID' };
-    const wanted = [
-      ...new Set(
-        ids
-          .slice(0, 10)
-          .filter((x): x is string => typeof x === 'string')
-          .map(normalizeTournamentId)
-          .filter(isValidTournamentId),
-      ),
-    ];
-    const items: GroupSummary[] = [];
-    for (const id of wanted) {
-      const g = this.store.loadGroup(id);
-      if (!g) {
-        this.recordFailure(ctx);
-        continue;
-      }
-      items.push({
-        id: g.id,
-        name: g.name,
-        tournaments: this.store.groupTournamentIds(g.id).length,
-        people: this.store.groupPeople(g.id),
-      });
-    }
-    return { ok: true, items };
-  }
-
-  renameGroup(rawId: unknown, rawName: unknown, ctx: ClientCtx): Ack<{ name: string }> {
-    const limited = this.limited(ctx);
-    if (limited) return limited;
-    const id = typeof rawId === 'string' ? normalizeTournamentId(rawId) : '';
-    const name = cleanGroupName(rawName);
-    if (!name) return { ok: false, code: 'GROUP_NAME_INVALID' };
-    if (!isValidTournamentId(id) || !this.store.groupExists(id)) {
-      this.recordFailure(ctx);
-      return { ok: false, code: 'NOT_FOUND' };
-    }
-    try {
-      this.store.renameGroup(id, name, 'web');
-      return { ok: true, name };
-    } catch (error) {
-      console.error('[domino] could not rename a group', error);
-      return { ok: false, code: 'FAILED' };
-    }
   }
 
   // ───────────────────────────── views ─────────────────────────────
@@ -333,10 +258,9 @@ export class TournamentService {
     const bySlot = new Map<string, StoredMatch>(counted.map((m) => [`${m.jornada}:${m.slot}`, m]));
     const next = t.status === 'finished' ? null : nextPendingSlot(counted);
     const standings = computeStandings(t.players, counted);
-    const group = t.groupId ? this.store.loadGroup(t.groupId) : null;
     return {
       id: t.id,
-      group: group ? { id: group.id, name: group.name } : null,
+      name: t.name,
       createdAt: t.createdAt,
       target: t.target,
       status: t.status,

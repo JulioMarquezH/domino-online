@@ -1,7 +1,7 @@
 import { standingsText, type LetterAssignment, type TournamentView } from '@domino/shared';
 import { useState } from 'react';
 import { unlockAudio } from '../../audio/context';
-import { groupPath, navigate, roomPath, tournamentUrl } from '../../net/router';
+import { hallPath, navigate, roomPath, tournamentUrl } from '../../net/router';
 import { exportTournament, leaveTournament, playNext } from '../../net/tournament';
 import { copyText, useCopied } from '../../ui/hooks';
 import { CheckIcon, DoorIcon, DownloadIcon, LinkIcon, TableIcon, TrophyIcon } from '../../ui/icons';
@@ -62,6 +62,7 @@ export function TournamentPage({ view, you }: { view: TournamentView; you: Lette
         </button>
         <div className="t-title">
           <span className="eyebrow">Torneo</span>
+          {view.name && <h1 className="t-name">{view.name}</h1>}
           <span className="t-id" aria-label={`Código del torneo ${view.id}`}>
             {view.id}
           </span>
@@ -85,18 +86,18 @@ export function TournamentPage({ view, you }: { view: TournamentView; you: Lette
           {' '}
           · a {view.target} puntos · {view.played} de 12 partidos
         </span>
-        {view.group && (
+        {finished && (
           <>
             {' '}
             <a
-              className="t-group-link"
-              href={groupPath(view.group.id)}
+              className="t-hall-link"
+              href={hallPath}
               onClick={(e) => {
                 e.preventDefault();
-                if (view.group) navigate(groupPath(view.group.id));
+                navigate(hallPath);
               }}
             >
-              <TrophyIcon size={16} /> Salón de la fama de {view.group.name}
+              <TrophyIcon size={16} /> Ver en el salón de la fama
             </a>
           </>
         )}

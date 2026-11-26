@@ -32,8 +32,8 @@ export function App() {
       {route.name === 'room' && <RoomRoute roomId={route.roomId} />}
       {route.name === 'torneo-nuevo' && <TournamentCreate />}
       {route.name === 'torneo' && <TournamentRoute id={route.id} />}
-      {route.name === 'grupo' && <HallRoute id={route.id} />}
-      {route.name === 'jugador' && <HallRoute id={route.id} person={route.key} />}
+      {route.name === 'salon' && <HallRoute />}
+      {route.name === 'jugador' && <HallRoute person={route.key} />}
       {(inRoom || inTournament) && !connected && (
         <div className="conn-banner" role="status">
           Reconectando…

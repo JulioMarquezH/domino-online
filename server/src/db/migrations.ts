@@ -151,25 +151,11 @@ END;
   },
   {
     version: 2,
-    name: 'groups',
+    name: 'tournament names',
     sql: `
--- A group is a circle of friends: its tournaments make up its hall of fame. The ID is the
--- group's only secret (like a tournament's).
-CREATE TABLE groups (
-  id         TEXT PRIMARY KEY CHECK (length(id) >= 10),
-  name       TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 120),
-  created_at TEXT NOT NULL
-) STRICT;
-
-ALTER TABLE tournaments ADD COLUMN group_id TEXT REFERENCES groups (id);
-CREATE INDEX tournaments_group ON tournaments (group_id, created_at);
-
--- A group with tournaments is never deleted.
-CREATE TRIGGER groups_keep_tournaments BEFORE DELETE ON groups
-WHEN EXISTS (SELECT 1 FROM tournaments WHERE group_id = OLD.id)
-BEGIN
-  SELECT RAISE(ABORT, 'cannot delete a group that has tournaments');
-END;
+-- What the players call their tournament ("Copa de noviembre"); shown in the public hall of
+-- fame. Tournaments created before this have none and show up as "Torneo #n".
+ALTER TABLE tournaments ADD COLUMN name TEXT CHECK (name IS NULL OR length(name) BETWEEN 1 AND 120);
 `,
   },
 ];

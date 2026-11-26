@@ -1,5 +1,4 @@
 import {
-  type GroupChoice,
   isValidTournamentId,
   normalizeTournamentId,
   type LetterAssignment,
@@ -59,12 +58,9 @@ export function useTournament(): TournamentState {
 export const labelOf = (players: LetterAssignment[]) => players.map((p) => p.name).join(' · ');
 
 /** Creates a tournament; the server draws the letters, the screen only animates them. */
-export async function createTournament(names: string[], group?: GroupChoice) {
-  const res = await emitAck<TournamentCreated>('tournament:create', { names, group });
-  if (res.ok) {
-    storage.rememberTournament({ id: res.id, label: labelOf(res.players) });
-    if (res.group) storage.rememberGroup(res.group);
-  }
+export async function createTournament(names: string[], name?: string) {
+  const res = await emitAck<TournamentCreated>('tournament:create', { names, name });
+  if (res.ok) storage.rememberTournament({ id: res.id, label: labelOf(res.players) });
   return res;
 }
 
@@ -84,7 +80,6 @@ export async function enterTournament(rawId: string, name?: string): Promise<voi
   if (res.ok) {
     storage.setTournamentToken(id, res.token);
     storage.rememberTournament({ id, label: labelOf(res.view.players), you: res.you.name });
-    if (res.view.group) storage.rememberGroup(res.view.group, false);
     set({ status: { kind: 'in', id }, view: res.view, you: res.you });
     joinCall(id, res.you, res.iceServers as RTCIceServer[]);
     return;
@@ -206,11 +201,6 @@ export async function refreshKnownTournaments(): Promise<TournamentSummary[]> {
   if (!res.ok) return [];
   const alive = new Set(res.items.map((i) => i.id));
   for (const t of known) if (!alive.has(t.id)) storage.forgetTournament(t.id);
-  // A device that played a group's tournament belongs to the group: its hall shows up at home.
-  const knownGroups = new Set(storage.getKnownGroups().map((g) => g.id));
-  for (const i of res.items) {
-    if (i.group && !knownGroups.has(i.group.id)) storage.rememberGroup(i.group);
-  }
   return res.items;
 }
 
