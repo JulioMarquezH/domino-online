@@ -43,6 +43,7 @@
 
 .tournament {
   overflow-x: hidden;
+  overflow-x: clip; /* clip: no scroll container, so the wheel reaches the page */
   padding-inline: max(var(--safe-l), 14px) max(var(--safe-r), 14px);
   padding-bottom: max(var(--safe-b), 28px);
 }

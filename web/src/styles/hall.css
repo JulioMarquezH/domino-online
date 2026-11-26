@@ -14,6 +14,7 @@
   max-width: 1080px;
   margin: 0 auto;
   overflow-x: hidden;
+  overflow-x: clip; /* clip: no scroll container, so the wheel reaches the page */
   padding: 0 max(var(--safe-r), 16px) max(var(--safe-b), 36px) max(var(--safe-l), 16px);
 }
 
