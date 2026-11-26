@@ -370,7 +370,8 @@ td.neg,
 }
 
 @media (max-width: 520px) {
-  .rank-table .c-wide {
+  .rank-table .c-wide,
+  .final-table .c-wide {
     display: none;
   }
   .rank-table td,
@@ -407,27 +408,34 @@ td.neg,
   );
 }
 
-/* season cards */
-.season-card {
+/* the list of tournaments */
+.season-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   border-radius: 18px;
   border: 1px solid var(--line);
   background: var(--card);
   overflow: hidden;
 }
 
-.season-head {
-  width: 100%;
+.season-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.season-row {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 12px;
   padding: 12px 14px;
-  text-align: left;
   color: inherit;
-  background: none;
-  border: 0;
-  font: inherit;
-  cursor: pointer;
+  text-decoration: none;
+}
+
+.season-row:hover,
+.season-row:focus-visible {
+  background: rgba(255, 244, 214, 0.05);
 }
 
 .season-number {
@@ -446,123 +454,274 @@ td.neg,
 
 .season-main {
   display: grid;
-  gap: 3px;
+  gap: 2px;
   min-width: 0;
 }
 
 .season-title {
   font-family: var(--font-display);
-  font-size: 1.2rem;
+  font-size: 1.15rem;
   font-weight: 650;
   line-height: 1.2;
   color: var(--ink);
   overflow-wrap: anywhere;
 }
 
-/* The podium: champion big and golden, then silver and bronze. */
-.season-podium {
-  list-style: none;
-  margin: 0;
-  padding: 0 14px 10px;
-  display: grid;
-  gap: 4px;
-}
-
-.podium-step {
-  display: flex;
-  flex-wrap: wrap;
+.season-champ {
+  display: inline-flex;
   align-items: center;
-  gap: 0 6px;
-  font-size: 0.95rem;
-  color: var(--ink-2);
+  gap: 6px;
+  max-width: 14ch;
+  font-family: var(--font-display);
+  font-weight: 650;
+  color: var(--gold-hi);
+  text-align: right;
 }
 
-.podium-step a {
+.season-chev {
+  color: var(--ink-3);
+  rotate: -90deg;
+}
+
+@media (max-width: 480px) {
+  /* Phone: the champion goes under the name. */
+  .season-row {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'num main chev'
+      'num champ chev';
+    row-gap: 4px;
+  }
+  .season-number {
+    grid-area: num;
+  }
+  .season-main {
+    grid-area: main;
+  }
+  .season-champ {
+    grid-area: champ;
+    max-width: none;
+    font-size: 0.95rem;
+    text-align: left;
+  }
+  .season-chev {
+    grid-area: chev;
+  }
+}
+
+.reigning-season {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: rgba(243, 217, 151, 0.4);
+  text-underline-offset: 3px;
+}
+
+/* a tournament's page */
+.podium {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 10px;
+  max-width: 620px;
+  margin: 8px auto 26px;
+}
+
+.podium-col {
+  display: grid;
+  gap: 10px;
+}
+
+.podium-people {
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+}
+
+.podium-person {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  color: var(--ink);
+  text-align: center;
+  text-decoration: none;
+}
+
+.podium-name {
+  font-family: var(--font-display);
+  font-weight: 650;
+  font-size: 1.05rem;
+  overflow-wrap: anywhere;
+}
+
+.podium-col.gold .podium-name {
+  font-size: 1.35rem;
+  color: var(--gold-hi);
+}
+
+.podium-step-block {
+  display: grid;
+  place-items: center;
+  border-radius: 14px 14px 4px 4px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.3rem;
+  color: #2a1a05;
+}
+
+.podium-col.gold .podium-step-block {
+  height: 96px;
+  background: radial-gradient(circle at 35% 25%, #fbe7a7, #e0b458 55%, #8f6522);
+}
+
+.podium-col.silver .podium-step-block {
+  height: 66px;
+  background: radial-gradient(
+    circle at 35% 25%,
+    var(--silver-hi),
+    var(--silver) 60%,
+    var(--silver-lo)
+  );
+}
+
+.podium-col.bronze .podium-step-block {
+  height: 46px;
+  background: radial-gradient(
+    circle at 35% 25%,
+    var(--bronze-hi),
+    var(--bronze) 60%,
+    var(--bronze-lo)
+  );
+}
+
+.podium-col.empty .podium-step-block {
+  opacity: 0.25;
+}
+
+.season-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.season-grid > .card {
+  padding: 18px;
+}
+
+.season-grid h2 {
+  font-size: 1.25rem;
+  margin: 0 0 10px;
+}
+
+@media (max-width: 820px) {
+  .season-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.final-table td a {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   color: inherit;
   font-weight: 650;
   text-decoration: none;
 }
 
-.podium-step a:hover,
-.podium-step a:focus-visible {
-  text-decoration: underline;
+.final-table .pos {
+  color: var(--win);
 }
 
-.podium-step.gold {
+.final-table .neg {
+  color: var(--loss);
+}
+
+.season-jornada + .season-jornada {
+  margin-top: 14px;
+}
+
+.season-jornada h3 {
+  margin: 0 0 6px;
+}
+
+.season-matches {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+/* "Julio + Jesus  105–0  Oscar + Stephan", winners bright, losers dim */
+.season-match {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(255, 244, 214, 0.04);
+  font-size: 0.92rem;
+}
+
+.sm-pair.left {
+  grid-column: 1;
+  grid-row: 1;
+  text-align: right;
+}
+
+.sm-pair.right {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+.sm-pair.won {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.sm-pair.lost {
+  color: var(--ink-3);
+}
+
+.sm-score {
+  grid-column: 2;
+  grid-row: 1;
   font-family: var(--font-display);
-  font-size: 1.2rem;
+  font-weight: 700;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.sm-score .won {
   color: var(--gold-hi);
 }
 
-.podium-mark {
-  display: inline-grid;
-  place-items: center;
-  width: 20px;
-}
-
-.podium-mark .medal {
-  margin: 0;
-}
-
-.season-players {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 8px;
-  margin: 0;
-  padding: 10px 14px 12px;
-  border-top: 1px solid var(--line);
-}
-
-.season-player {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 10px 3px 3px;
-  border-radius: 999px;
-  background: rgba(255, 244, 214, 0.05);
-  color: var(--ink);
-  font-size: 0.9rem;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.season-player:hover,
-.season-player:focus-visible {
-  background: rgba(255, 244, 214, 0.1);
-}
-
-.season-chev {
-  color: var(--ink-3);
-  transition: rotate 0.2s;
-}
-
-.season-card.is-open .season-chev {
-  rotate: 180deg;
-}
-
-.season-body {
-  padding: 0 14px 14px;
-  display: grid;
-  gap: 8px;
-  justify-items: start;
-}
-
-.final-table td a {
-  font-weight: 650;
+.sm-zap {
+  grid-column: 1 / -1;
+  justify-self: center;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--loss);
 }
 
 /* records */
 .records-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 158px), 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: 16px;
 }
 
 .record-card {
   position: relative;
-  padding: 14px 16px;
-  border-radius: 18px;
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  min-height: 170px;
+  padding: 22px 24px;
+  border-radius: 22px;
   border: 1px solid var(--line);
   background:
     radial-gradient(120% 90% at 100% 0%, rgba(243, 217, 151, 0.08), transparent 60%), var(--card);
@@ -570,7 +729,7 @@ td.neg,
 
 .record-title {
   margin: 0;
-  font-size: 0.75rem;
+  font-size: 0.85rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -578,20 +737,26 @@ td.neg,
 }
 
 .record-value {
-  margin: 4px 0 2px;
+  margin: 6px 0 4px;
   font-family: var(--font-display);
-  font-size: 1.7rem;
+  font-size: clamp(2.2rem, 5vw, 2.8rem);
   font-weight: 700;
-  line-height: 1.1;
+  line-height: 1.05;
 }
 
 .record-holders {
   margin: 0;
+  font-size: 1.15rem;
   font-weight: 650;
+}
+
+.record-holders a {
+  color: inherit;
 }
 
 .record-detail {
   margin: 2px 0 0;
+  font-size: 0.95rem;
 }
 
 .rec-zapped .record-value,

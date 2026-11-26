@@ -6,8 +6,8 @@ import {
   type HallSeason,
   type HallView,
 } from '@domino/shared';
-import { useState, type MouseEvent } from 'react';
-import { hallUrl, navigate, personPath, tournamentPath } from '../../net/router';
+import type { MouseEvent } from 'react';
+import { hallUrl, navigate, personPath, seasonPath } from '../../net/router';
 import { useCopied } from '../../ui/hooks';
 import {
   BackIcon,
@@ -18,7 +18,7 @@ import {
   PlusIcon,
   TrophyIcon,
 } from '../../ui/icons';
-import { monthYear, ordinal, pct, plural, signed } from './format';
+import { monthYear, pct, plural, signed } from './format';
 import { PersonBadge } from './PersonBadge';
 
 /** In-app link: a real <a> (opens in a new tab with a long press) that navigates without reload. */
@@ -85,9 +85,11 @@ export function HallOfFame({ view }: { view: HallView }) {
               <h2 id="h-cases" className="hall-h2">
                 Torneos
               </h2>
-              {view.seasons.map((s) => (
-                <SeasonCard key={s.id} season={s} nameOf={nameOf} />
-              ))}
+              <ol className="season-list">
+                {view.seasons.map((s) => (
+                  <SeasonRow key={s.id} season={s} nameOf={nameOf} />
+                ))}
+              </ol>
               <NewTournamentButton />
             </section>
 
@@ -136,6 +138,7 @@ function Reigning({ season, nameOf }: { season: HallSeason; nameOf: (key: string
   const champs = season.champions;
   const row = season.standings.find((r) => r.key === champs[0]);
   const tied = champs.length > 1;
+  const path = seasonPath(season.id);
   return (
     <section className="hall-reigning" aria-label="Campeón vigente">
       <div className="reigning-cup" aria-hidden="true">
@@ -154,7 +157,10 @@ function Reigning({ season, nameOf }: { season: HallSeason; nameOf: (key: string
           ))}
         </p>
         <p className="muted small">
-          {season.label} · {monthYear(season.finishedAt ?? season.createdAt)}
+          <a className="reigning-season" href={path} onClick={go(path)}>
+            {season.label}
+          </a>{' '}
+          · {monthYear(season.finishedAt ?? season.createdAt)}
           {row && ` · ${formatPts(row.pts)} pts · Avg ${formatAvg(row.avg)}`}
         </p>
       </div>
@@ -240,23 +246,12 @@ function Ranking({ view }: { view: HallView }) {
   );
 }
 
-/** One finished tournament: its name, who played and the podium; the final table on demand. */
-function SeasonCard({ season, nameOf }: { season: HallSeason; nameOf: (key: string) => string }) {
-  const [open, setOpen] = useState(false);
-  const at = (rank: number) => season.standings.filter((r) => r.rank === rank);
-  const steps = [
-    { rank: 1, cls: 'gold', rows: at(1) },
-    { rank: 2, cls: 'silver', rows: at(2) },
-    { rank: 3, cls: 'bronze', rows: at(3) },
-  ].filter((s) => s.rows.length > 0);
+/** One finished tournament in the list: name, date and champion. Its page has the rest. */
+function SeasonRow({ season, nameOf }: { season: HallSeason; nameOf: (key: string) => string }) {
+  const path = seasonPath(season.id);
   return (
-    <article className={`season-card ${open ? 'is-open' : ''}`}>
-      <button
-        type="button"
-        className="season-head"
-        onClick={() => setOpen(!open)}
-        aria-expanded={open}
-      >
+    <li>
+      <a className="season-row" href={path} onClick={go(path)}>
         <span className="season-number" aria-hidden="true">
           #{season.number}
         </span>
@@ -267,97 +262,14 @@ function SeasonCard({ season, nameOf }: { season: HallSeason; nameOf: (key: stri
             {plural(season.played, 'partido', 'partidos')}
           </span>
         </span>
+        <span className="season-champ">
+          <TrophyIcon size={16} />
+          <span className="sr-only">Campeón:</span>
+          {season.champions.map(nameOf).join(' · ')}
+        </span>
         <ChevronIcon size={18} className="season-chev" />
-      </button>
-
-      <ol className="season-podium" aria-label="Podio">
-        {steps.map((s) => (
-          <li key={s.rank} className={`podium-step ${s.cls}`}>
-            <span className="podium-mark" aria-hidden="true">
-              {s.rank === 1 ? <TrophyIcon size={16} /> : <i className={`medal ${s.cls}`} />}
-            </span>
-            <span className="sr-only">{ordinal(s.rank)}:</span>
-            {s.rows.map((r, i) => (
-              <span key={r.key}>
-                {i > 0 && ' · '}
-                <a href={personPath(r.key)} onClick={go(personPath(r.key))}>
-                  {nameOf(r.key)}
-                </a>
-              </span>
-            ))}
-          </li>
-        ))}
-      </ol>
-
-      <p className="season-players">
-        <span className="muted small">Jugaron</span>
-        {season.standings.map((r) => (
-          <a
-            key={r.key}
-            className="season-player"
-            href={personPath(r.key)}
-            onClick={go(personPath(r.key))}
-          >
-            <PersonBadge name={nameOf(r.key)} personKey={r.key} size="sm" />
-            {nameOf(r.key)}
-          </a>
-        ))}
-      </p>
-
-      {open && (
-        <div className="season-body">
-          <FinalTable season={season} />
-          <a
-            className="btn ghost small"
-            href={tournamentPath(season.id)}
-            onClick={go(tournamentPath(season.id))}
-          >
-            Ver el torneo completo
-          </a>
-        </div>
-      )}
-    </article>
-  );
-}
-
-function FinalTable({ season }: { season: HallSeason }) {
-  return (
-    <table className="final-table">
-      <thead>
-        <tr>
-          <th scope="col">
-            <span className="sr-only">Puesto</span>
-          </th>
-          <th scope="col" className="c-name">
-            Jugador
-          </th>
-          <th scope="col">PJ</th>
-          <th scope="col">PG</th>
-          <th scope="col">Zap</th>
-          <th scope="col">Pts</th>
-          <th scope="col">Avg</th>
-        </tr>
-      </thead>
-      <tbody>
-        {season.standings.map((r) => (
-          <tr key={r.key}>
-            <td>{ordinal(r.rank)}</td>
-            <td className="c-name">
-              <a href={personPath(r.key)} onClick={go(personPath(r.key))}>
-                {r.name}
-              </a>
-            </td>
-            <td>{r.pj}</td>
-            <td>{r.pg}</td>
-            <td>{r.zap}</td>
-            <td>
-              <strong>{formatPts(r.pts)}</strong>
-            </td>
-            <td>{formatAvg(r.avg)}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
+      </a>
+    </li>
   );
 }
 

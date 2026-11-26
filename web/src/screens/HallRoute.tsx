@@ -4,12 +4,13 @@ import { fetchHall, type HallResult } from '../net/hall';
 import { navigate } from '../net/router';
 import { HallOfFame } from './hall/HallOfFame';
 import { PersonPage } from './hall/PersonPage';
+import { SeasonPage } from './hall/SeasonPage';
 
 // The last hall loaded: going from the hall to someone's page and back is instant.
 let cache: HallView | null = null;
 
-/** /salon and /salon/<person>: both read the same public hall of fame. */
-export function HallRoute({ person }: { person?: string }) {
+/** /salon, /salon/torneo/<id> and /salon/<person>: all read the same public hall of fame. */
+export function HallRoute({ person, season }: { person?: string; season?: string }) {
   const [res, setRes] = useState<HallResult | null>(() =>
     cache ? { ok: true, view: cache } : null,
   );
@@ -38,7 +39,7 @@ export function HallRoute({ person }: { person?: string }) {
 
   useEffect(() => {
     window.scrollTo(0, 0);
-  }, [person]);
+  }, [person, season]);
 
   if (!res) {
     return (
@@ -67,6 +68,9 @@ export function HallRoute({ person }: { person?: string }) {
         </div>
       </div>
     );
+  }
+  if (season !== undefined) {
+    return <SeasonPage view={res.view} id={season} />;
   }
   if (person !== undefined) {
     return <PersonPage view={res.view} personKey={person} />;

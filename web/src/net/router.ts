@@ -6,6 +6,7 @@ export type Route =
   | { name: 'torneo-nuevo' }
   | { name: 'torneo'; id: string }
   | { name: 'salon' }
+  | { name: 'salon-torneo'; id: string }
   | { name: 'jugador'; key: string };
 
 function parse(path: string): Route {
@@ -15,6 +16,8 @@ function parse(path: string): Route {
   if (m?.[1]) return { name: 'room', roomId: decodeURIComponent(m[1]).toUpperCase() };
   if (/^\/torneo\/nuevo\/?$/i.test(pathname)) return { name: 'torneo-nuevo' };
   if (/^\/salon\/?$/i.test(pathname)) return { name: 'salon' };
+  const st = /^\/salon\/torneo\/([^/]+)\/?$/i.exec(pathname);
+  if (st?.[1]) return { name: 'salon-torneo', id: decodeURIComponent(st[1]).toUpperCase() };
   const j = /^\/salon\/([^/]+)\/?$/i.exec(pathname);
   if (j?.[1]) return { name: 'jugador', key: decodeURIComponent(j[1]) };
   const t = /^\/torneo\/([^/]+)\/?$/i.exec(pathname);
@@ -54,3 +57,5 @@ export const tournamentUrl = (id: string) => `${window.location.origin}${tournam
 export const hallPath = '/salon';
 export const hallUrl = () => `${window.location.origin}${hallPath}`;
 export const personPath = (key: string) => `${hallPath}/${encodeURIComponent(key)}`;
+/** A finished tournament inside the public hall (its own page is private to its players). */
+export const seasonPath = (id: string) => `${hallPath}/torneo/${id}`;

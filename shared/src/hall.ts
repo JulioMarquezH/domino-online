@@ -60,6 +60,18 @@ export interface HallSeason {
   standings: (StandingRow & { key: string })[];
   /** Name keys sharing first place. */
   champions: string[];
+  /** Every counted match, in schedule order (jornada, then slot). */
+  matches: HallSeasonMatch[];
+}
+
+export interface HallSeasonMatch {
+  jornada: number;
+  slot: number;
+  /** Name keys of the two pairs, as scheduled (pair 1, pair 2). */
+  pairs: [[string, string], [string, string]];
+  scores: [number, number];
+  winner: 1 | 2;
+  shutout: boolean;
 }
 
 export interface Placement {
@@ -264,6 +276,19 @@ export function buildHallOfFame(tournaments: readonly HallTournamentInput[]): Ha
       played: counted.length,
       standings,
       champions: standings.filter((r) => r.rank === 1).map((r) => r.key),
+      matches: [...counted]
+        .sort((x, y) => x.jornada - y.jornada || x.slot - y.slot)
+        .map((m) => ({
+          jornada: m.jornada,
+          slot: m.slot,
+          pairs: pairingPairs(m.pairing).map((pair) => pair.map((l) => keyOf.get(l))) as [
+            [string, string],
+            [string, string],
+          ],
+          scores: [m.scorePair1, m.scorePair2],
+          winner: m.winnerPair,
+          shutout: isShutout(m),
+        })),
     });
     if (counted.length === 0) return; // ended by an admin before anyone played: adds nobody
 
@@ -402,8 +427,7 @@ export function buildHallOfFame(tournaments: readonly HallTournamentInput[]): Ha
     if (holders.length)
       records.push({ id, title, holders: holders.map((h) => h.key), value, detail });
   };
-  const titled = leaders(list, (p) => p.titles);
-  add('titles', 'Más títulos', titled, `${titled[0]?.titles ?? 0} 🏆`);
+  // Titles are already the ranking's first column and the reigning champion's plaque.
   const regulars = list.filter((p) => p.pj >= RECORD_MIN_MATCHES);
   const best = leaders(regulars, (p) => p.winRate, 0.0001);
   add(

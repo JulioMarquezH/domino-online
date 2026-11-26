@@ -95,6 +95,21 @@ describe('hall of fame', () => {
       ['T1', 1, 'Torneo #1'],
     ]);
     expect(hall.seasons[1]?.champions).toEqual(['julio']);
+    // Each tournament carries its results, in schedule order, by person.
+    expect(hall.seasons[1]?.matches).toHaveLength(12);
+    expect(hall.seasons[1]?.matches[1]).toEqual({
+      jornada: 1,
+      slot: 2,
+      pairs: [
+        ['julio', 'jesus'],
+        ['oscar', 'stephan'],
+      ],
+      scores: [105, 0],
+      winner: 1,
+      shutout: true,
+    });
+    // The voided match of tournament 2 is not among its results.
+    expect(hall.seasons[0]?.matches).toHaveLength(1);
     expect(hall.seasons[0]?.champions.sort()).toEqual(['jesus', 'stephan']);
 
     const julio = hall.people.find((p) => p.key === 'julio');
@@ -173,8 +188,8 @@ describe('hall of fame', () => {
         .map((p) => p.key)
         .sort(),
     ).toEqual(['caro', 'dani']);
-    const titles = hall.records.find((r) => r.id === 'titles');
-    expect(titles?.holders.sort()).toEqual(['ana', 'beto']);
+    // Titles are not a record card: the ranking already leads with them.
+    expect(hall.records.find((r) => r.id === 'titles')).toBeUndefined();
   });
 
   it('keeps records: the worst beating, the golden pair, the most zapateado', () => {

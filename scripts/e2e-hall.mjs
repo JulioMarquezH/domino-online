@@ -2,8 +2,8 @@
  * The public hall of fame through the real screens. Needs a server with at least one finished
  * tournament (e.g. a copy of production data):
  *   BASE_URL=http://localhost:5181 node scripts/e2e-hall.mjs
- * Home → hall: each finished tournament with its name, who played and the podium → final table →
- * someone's palmarés → a new named tournament whose names come from the hall as chips → it stays
+ * Home → hall: a list of the finished tournaments → one's page (podium, table, results) → the
+ * champion's palmarés → a new named tournament whose names come from the hall as chips → it stays
  * out of the hall while it is being played. The desktop page scrolls with the mouse wheel.
  */
 import { chromium } from 'playwright';
@@ -37,35 +37,45 @@ try {
   await p.goto(BASE);
   await p.getByRole('button', { name: 'Salón de la fama' }).click();
   await p.waitForURL(/\/salon$/);
-  await p.locator('.season-card').first().waitFor({ timeout: 10000 });
-  const cards = await p.locator('.season-card').count();
-  const card = p.locator('.season-card').first();
-  const title = (await card.locator('.season-title').innerText()).trim();
-  const podium = await card.locator('.podium-step').allInnerTexts();
-  const players = await card.locator('.season-player').allInnerTexts();
+  await p.locator('.season-row').first().waitFor({ timeout: 10000 });
+  const cards = await p.locator('.season-row').count();
+  const row = p.locator('.season-row').first();
+  const title = (await row.locator('.season-title').innerText()).trim();
+  const champion = (await row.locator('.season-champ').innerText()).trim();
   assert(title.length > 0, 'the tournament has a name');
-  assert(podium.length >= 1, 'a podium');
-  assert(players.length === 4, `four players, got ${players.length}`);
+  assert(champion.length > 0, 'the list shows the champion');
   assert(
     (await p.locator('.hall-totals').innerText()).includes(`${cards} torneo`),
-    'totals count the cards',
+    'totals count the list',
   );
   await p.screenshot({ path: `${OUT}/hall-01-phone.png`, fullPage: true });
-  log(`hall: ${cards} finished tournament(s); latest "${title}", podium ${podium.join(' / ')}`);
+  log(`hall: a list of ${cards} finished tournament(s); latest "${title}", won by ${champion}`);
 
-  // The final table on demand, then someone's palmarés.
-  await card.locator('.season-head').click();
-  await card.locator('.final-table').waitFor();
-  const champion = (await card.locator('.podium-step.gold a').first().innerText()).trim();
-  await card.locator('.podium-step.gold a').first().click();
-  await p.locator('.person-name').waitFor();
-  assert((await p.locator('.person-name').innerText()).trim() === champion, 'palmarés opens');
+  // Its page: podium, who played, final table and every result.
+  await row.click();
+  await p.waitForURL(/\/salon\/torneo\/\w+$/);
+  await p.locator('.podium').waitFor();
   assert(
-    (await p.locator('.career').innerText()).includes(title),
-    'the career lists the tournament by name',
+    (await p.locator('.hall-name').innerText()).trim() === title,
+    'the page is the tournament',
   );
-  await p.screenshot({ path: `${OUT}/hall-02-palmares.png`, fullPage: true });
-  log(`palmarés of ${champion}: lists "${title}"`);
+  const gold = (await p.locator('.podium-col.gold .podium-name').first().innerText()).trim();
+  assert(champion.includes(gold), `the podium matches the list (${gold})`);
+  assert((await p.locator('.final-table tbody tr').count()) === 4, 'final table of four');
+  const results = await p.locator('.season-match').count();
+  assert(results >= 1, 'the results are listed');
+  await p.screenshot({ path: `${OUT}/hall-02-torneo.png`, fullPage: true });
+  log(`tournament page: podium (${gold} first), table of 4, ${results} results`);
+
+  // From the podium to the champion's palmarés, whose career links back to this page.
+  await p.locator('.podium-col.gold .podium-person').first().click();
+  await p.locator('.person-name').waitFor();
+  assert((await p.locator('.person-name').innerText()).trim() === gold, 'palmarés opens');
+  assert((await p.locator('.career').innerText()).includes(title), 'career lists it by name');
+  await p.screenshot({ path: `${OUT}/hall-03-palmares.png`, fullPage: true });
+  await p.locator('.career a').first().click();
+  await p.waitForURL(/\/salon\/torneo\/\w+$/);
+  log(`palmarés of ${gold} lists "${title}" and links back to it`);
   await p.getByRole('button', { name: 'Salón de la fama' }).click();
   await p.waitForURL(/\/salon$/);
 
@@ -88,7 +98,7 @@ try {
     'too long a name is refused',
   );
   await p.getByLabel('Nombre del torneo').fill(NAME);
-  await p.screenshot({ path: `${OUT}/hall-03-new.png`, fullPage: true });
+  await p.screenshot({ path: `${OUT}/hall-04-new.png`, fullPage: true });
   await p.getByRole('button', { name: 'Continuar' }).click();
   assert((await p.locator('.confirm-title').innerText()).includes(NAME), 'confirm shows the name');
   await p.getByRole('button', { name: 'Crear torneo' }).click();
@@ -102,21 +112,25 @@ try {
 
   // While it is being played it is not in the public hall.
   await p.goto(`${BASE}/salon`);
-  await p.locator('.season-card').first().waitFor();
-  assert((await p.locator('.season-card').count()) === cards, 'still the same tournaments');
+  await p.locator('.season-row').first().waitFor();
+  assert((await p.locator('.season-row').count()) === cards, 'still the same tournaments');
   assert(!(await p.locator('.hall').innerText()).includes(NAME), 'not in the hall yet');
   log('the tournament being played stays out of the hall');
 
   // ── a desktop: the page scrolls with the mouse wheel (it did not before) ──
   const d = await mk({ viewport: { width: 1440, height: 700 } });
   await d.goto(`${BASE}/salon`);
-  await d.locator('.season-card').first().waitFor();
+  await d.locator('.season-row').first().waitFor();
   await d.mouse.move(700, 500);
   await d.mouse.wheel(0, 600);
   await d.waitForTimeout(600);
   const y = await d.evaluate(() => scrollY);
   assert(y > 0, `the wheel scrolls the page (scrollY ${y})`);
-  await d.screenshot({ path: `${OUT}/hall-04-desktop.png` });
+  await d.evaluate(() => scrollTo(0, 0));
+  await d.screenshot({ path: `${OUT}/hall-05-desktop.png` });
+  await d.locator('.season-row').first().click();
+  await d.locator('.podium').waitFor();
+  await d.screenshot({ path: `${OUT}/hall-06-desktop-torneo.png`, fullPage: true });
   log(`desktop: wheel scrolls (${y}px)`);
 
   assert(errors.length === 0, `page errors: ${errors.join(' | ')}`);

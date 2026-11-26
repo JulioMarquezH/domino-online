@@ -33,6 +33,7 @@ export function App() {
       {route.name === 'torneo-nuevo' && <TournamentCreate />}
       {route.name === 'torneo' && <TournamentRoute id={route.id} />}
       {route.name === 'salon' && <HallRoute />}
+      {route.name === 'salon-torneo' && <HallRoute season={route.id} />}
       {route.name === 'jugador' && <HallRoute person={route.key} />}
       {(inRoom || inTournament) && !connected && (
         <div className="conn-banner" role="status">

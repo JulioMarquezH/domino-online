@@ -1,6 +1,6 @@
 import { normalizeNameKey, type HallPerson, type HallView, type Rival } from '@domino/shared';
 import type { ReactNode } from 'react';
-import { hallPath, navigate, personPath, tournamentPath } from '../../net/router';
+import { hallPath, navigate, personPath, seasonPath } from '../../net/router';
 import { BackIcon, TrophyIcon } from '../../ui/icons';
 import { monthYear, ordinal, pct, plural, signed } from './format';
 import { PersonBadge } from './PersonBadge';
@@ -113,10 +113,10 @@ export function PersonPage({ view, personKey }: { view: HallView; personKey: str
               return (
                 <li key={pl.tournamentId} className={`career-row rank-${pl.rank}`}>
                   <a
-                    href={tournamentPath(pl.tournamentId)}
+                    href={seasonPath(pl.tournamentId)}
                     onClick={(e) => {
                       e.preventDefault();
-                      navigate(tournamentPath(pl.tournamentId));
+                      navigate(seasonPath(pl.tournamentId));
                     }}
                   >
                     <span className="career-n">{pl.label}</span>
