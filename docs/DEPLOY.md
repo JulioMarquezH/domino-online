@@ -70,8 +70,8 @@ use-auth-secret
 static-auth-secret=<contenido de /opt/domino/.turn_secret>
 min-port=49160
 max-port=49359
-total-quota=150
-user-quota=12
+total-quota=180
+user-quota=40
 max-bps=96000
 no-cli
 no-tls

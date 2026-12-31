@@ -47,7 +47,9 @@ export function TournamentCall({ view, you }: { view: TournamentView; you: Lette
               ? 'Silenciado'
               : v.mic === 'off'
                 ? 'Solo escucha'
-                : 'Tú'
+                : v.mic === 'pending'
+                  ? 'Activando micrófono…'
+                  : 'Tú'
             : !player.connected
               ? 'No está en el torneo'
               : conn === 'failed'

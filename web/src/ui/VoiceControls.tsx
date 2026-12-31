@@ -6,14 +6,16 @@ import { MicIcon, MicOffIcon, SpeakerIcon, SpeakerOffIcon } from './icons';
 export function SelfMicButton({ compact = false }: { compact?: boolean }) {
   const v = useVoice();
   const unavailable = v.mic === 'off' || v.mic === 'pending';
+  // Without a mic the button asks for it again (a page without HTTPS can never have one).
+  const stuck = v.mic === 'pending' || v.micIssue === 'insecure';
   const muted = v.mic === 'muted';
   const label =
     v.mic === 'pending'
       ? 'Activando micrófono…'
       : v.mic === 'off'
         ? v.micIssue === 'denied'
-          ? 'Micrófono bloqueado'
-          : 'Sin micrófono'
+          ? 'Micrófono bloqueado: toca para reintentar'
+          : 'Sin micrófono: toca para reintentar'
         : muted
           ? 'Activar micrófono'
           : 'Silenciar micrófono';
@@ -22,7 +24,7 @@ export function SelfMicButton({ compact = false }: { compact?: boolean }) {
       type="button"
       className={`icon-btn mic-btn ${muted || unavailable ? 'is-off' : 'is-on'} ${compact ? 'compact' : ''}`}
       onClick={() => voice.toggleMute()}
-      disabled={unavailable}
+      disabled={stuck}
       aria-pressed={!muted && !unavailable}
       aria-label={label}
       title={label}

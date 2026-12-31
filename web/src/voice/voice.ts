@@ -197,6 +197,8 @@ class VoiceManager {
   /** Peer connections ever created (e2e: a screen change must not rebuild the call). */
   private created = 0;
   private localStream: MediaStream | null = null;
+  /** The mic request in flight, if any; hanging up drops it. */
+  private micRequest: symbol | null = null;
   private selfMeter: Meter | null = null;
   private selfLastSpoke = 0;
   private peers = new Map<string, Peer>();
@@ -304,6 +306,7 @@ class VoiceManager {
     for (const p of this.peers.values()) p.close();
     this.peers.clear();
     this.aliases = new Map();
+    this.micRequest = null;
     this.localStream?.getTracks().forEach((t) => t.stop());
     this.localStream = null;
     this.selfMeter?.dispose();
@@ -316,7 +319,10 @@ class VoiceManager {
   }
 
   private async startMic(): Promise<void> {
-    const opts = this.opts;
+    // Not tied to `opts`: entering again while the browser is still opening the mic (a direct
+    // link enters twice, a reconnection too) renews them, and it is still the same call.
+    const request = Symbol('mic');
+    this.micRequest = request;
     if (!navigator.mediaDevices?.getUserMedia) {
       this.setMicOff(window.isSecureContext ? 'nodevice' : 'insecure');
       return;
@@ -326,7 +332,7 @@ class VoiceManager {
         audio: AUDIO_CONSTRAINTS,
         video: false,
       });
-      if (this.opts !== opts) {
+      if (this.micRequest !== request) {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
@@ -343,7 +349,10 @@ class VoiceManager {
       for (const p of this.peers.values()) void p.transceiver?.sender.replaceTrack(track);
       this.update({ mic: 'on', micIssue: null });
       this.opts?.sendMic('on');
+      // With the mic open, browsers let the voices they had blocked play.
+      this.unlock();
     } catch (err) {
+      if (this.micRequest !== request) return;
       const name = (err as DOMException)?.name;
       this.setMicOff(
         name === 'NotAllowedError' || name === 'SecurityError' ? 'denied' : 'nodevice',
@@ -358,9 +367,16 @@ class VoiceManager {
     this.opts?.sendMic('off');
   }
 
+  /** The mic button: mutes/unmutes, or asks for the mic again when there is none. */
   toggleMute(): void {
     const track = this.localStream?.getAudioTracks()[0];
-    if (!track || track.readyState === 'ended') return;
+    if (!track || track.readyState === 'ended') {
+      if (this.opts && this.snap.mic === 'off') {
+        this.update({ mic: 'pending', micIssue: null });
+        void this.startMic();
+      }
+      return;
+    }
     track.enabled = !track.enabled;
     const mic: MicState = track.enabled ? 'on' : 'muted';
     this.update({ mic });
